@@ -200,6 +200,23 @@ export interface StemsState {
   sourceUrl: string | null
   /** `stems://` URLs, one per stem, once ready. */
   stems: { name: StemName; url: string }[]
+  /** Beat grid lined up to these stems, once someone has saved one. */
+  grid: BeatGrid | null
+}
+
+// ── Beat grid: tempo map of one song's stems, for the metronome ──
+
+export const TIME_SIGNATURES = ['2/4', '3/4', '4/4', '5/4', '6/8', '7/8', '12/8'] as const
+export type TimeSignature = (typeof TIME_SIGNATURES)[number]
+
+export interface BeatGrid {
+  /** Beats per minute of the signature's beat unit, to 2 decimals (20–400). */
+  bpm: number
+  /** Where bar 1 beat 1 falls, in ms from the start of the stems (earlier bars are pickups). */
+  offsetMs: number
+  timeSignature: TimeSignature
+  /** Click one bar before playback starts. */
+  countIn: boolean
 }
 
 export interface StemsTools {

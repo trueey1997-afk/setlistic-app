@@ -1,5 +1,6 @@
 import type {
   Band,
+  BeatGrid,
   BandSummary,
   InstrumentNoteInput,
   MemberInput,
@@ -65,6 +66,8 @@ export interface SetlisticApi {
     /** Stops a running job, or dismisses a failed one. */
     cancel(songId: number): Promise<void>
     remove(songId: number): Promise<void>
+    /** Saves the beat grid lined up to the song's stems; returns it as stored. */
+    saveGrid(songId: number, grid: BeatGrid): Promise<BeatGrid>
   }
   system: {
     /** Clipboard lives in the main process; the sandboxed renderer can't reach it reliably. */
@@ -111,7 +114,7 @@ export const API_METHODS = {
     setProgress: true,
     setPlayed: true
   },
-  stems: { tools: true, get: true, process: true, cancel: true, remove: true },
+  stems: { tools: true, get: true, process: true, cancel: true, remove: true, saveGrid: true },
   system: { copyText: true, openExternal: true }
 } as const satisfies { [N in Namespace]: { [M in keyof SetlisticApi[N]]: true } }
 

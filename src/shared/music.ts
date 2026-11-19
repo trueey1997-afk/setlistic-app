@@ -69,3 +69,18 @@ export function chordsInKey(key: MusicalKey): KeyChords {
     dominant: minor ? spell(rootLetter, rootPitch, 4, steps) : undefined
   }
 }
+
+// prettier-ignore
+const MAJOR_BY_PITCH: MusicalKey[] = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
+// prettier-ignore
+const MINOR_BY_PITCH: MusicalKey[] = ['Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm']
+
+/** The key `semitones` up (or down, when negative) from `key`, in its usual spelling: G +2 -> A. */
+export function transposeKey(key: MusicalKey, semitones: number): MusicalKey {
+  const minor = key.endsWith('m')
+  const root = minor ? key.slice(0, -1) : key
+  const pitch =
+    LETTER_PITCH[LETTERS.indexOf(root[0])] + (root[1] === '#' ? 1 : root[1] === 'b' ? -1 : 0)
+  const next = (((pitch + semitones) % 12) + 12) % 12
+  return (minor ? MINOR_BY_PITCH : MAJOR_BY_PITCH)[next]
+}

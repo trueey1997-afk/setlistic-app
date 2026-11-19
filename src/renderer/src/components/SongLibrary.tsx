@@ -445,12 +445,12 @@ function SongDetail({
 
       <Stack gap="0" borderBottomWidth="1px">
         <FoldSection
-          title="YouTube"
-          icon={<CirclePlay />}
-          open={sections.youtube}
-          onOpenChange={(o) => setSection('youtube', o)}
+          title="คอร์ดในคีย์"
+          icon={<Music />}
+          open={sections.keyChords}
+          onOpenChange={(o) => setSection('keyChords', o)}
         >
-          <YouTubePlayer url={song.youtubeUrl} title={song.title} />
+          <KeyChords musicalKey={song.key} compact />
         </FoldSection>
         <FoldSection
           title="Stems"
@@ -458,15 +458,16 @@ function SongDetail({
           open={sections.stems}
           onOpenChange={(o) => setSection('stems', o)}
         >
-          <StemsPanel song={song} bare />
+          <StemsPanel song={song} bare compact />
         </FoldSection>
+
         <FoldSection
-          title="คอร์ดในคีย์"
-          icon={<Music />}
-          open={sections.keyChords}
-          onOpenChange={(o) => setSection('keyChords', o)}
+          title="YouTube"
+          icon={<CirclePlay />}
+          open={sections.youtube}
+          onOpenChange={(o) => setSection('youtube', o)}
         >
-          <KeyChords musicalKey={song.key} compact />
+          <YouTubePlayer url={song.youtubeUrl} title={song.title} />
         </FoldSection>
         <FoldSection
           title="โน้ตรายเครื่องดนตรี"
@@ -605,8 +606,11 @@ function Board({
 }
 
 /**
- * Song page with the chords hidden: Main has the room, so the tools sit side by side instead
- * of folded. Left: listen (video, stems). Right: read (details, chords in key, parts).
+ * Song page with the chords hidden: Main has the room, so the tools are laid out instead of
+ * folded, in rows:
+ *   1. video | details + chords in key (side by side once Main passes 48rem)
+ *   2. stems mixer, full width, so all six faders fit in one row
+ *   3. parts (instrument notes), full width
  * Key · BPM · length stay in the meta bar above, so they aren't repeated here.
  */
 function PracticeBoard({
@@ -620,56 +624,56 @@ function PracticeBoard({
 }): React.JSX.Element {
   return (
     <PanelBody containerType="inline-size">
-      <Grid
-        maxW="page.default"
-        w="full"
-        gap="panel.gap"
-        alignItems="start"
-        templateColumns="minmax(0, 1fr)"
-        css={{ [WIDE]: { gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)' } }}
-      >
-        <Stack gap="panel.gap" minW="0">
+      <Stack maxW="page.default" w="full" gap="panel.gap">
+        <Grid
+          gap="panel.gap"
+          alignItems="start"
+          templateColumns="minmax(0, 1fr)"
+          css={{ [WIDE]: { gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)' } }}
+        >
           <Board label="YouTube" icon={<CirclePlay />}>
             <YouTubePlayer url={song.youtubeUrl} title={song.title} />
           </Board>
-          <Board>
-            <StemsPanel song={song} />
-          </Board>
-        </Stack>
 
-        <Stack gap="panel.gap" minW="0">
-          <Board label="รายละเอียด" icon={<Info />}>
-            <KeyValueList>
-              <KeyValue label="สถานะ">
-                <SongStatusBadge status={song.status} />
-              </KeyValue>
-              <KeyValue label="ศิลปิน">
-                <Text as="span" display="block" truncate>
-                  {song.artist || '—'}
-                </Text>
-              </KeyValue>
-              {song.tags.length > 0 && (
-                <KeyValue label="แท็ก">
-                  <Wrap justify="flex-end" gap="1" py="2">
-                    {song.tags.map((t) => (
-                      <Badge key={t}>#{t}</Badge>
-                    ))}
-                  </Wrap>
+          <Stack gap="panel.gap" minW="0">
+            <Board label="รายละเอียด" icon={<Info />}>
+              <KeyValueList>
+                <KeyValue label="สถานะ">
+                  <SongStatusBadge status={song.status} />
                 </KeyValue>
+                <KeyValue label="ศิลปิน">
+                  <Text as="span" display="block" truncate>
+                    {song.artist || '—'}
+                  </Text>
+                </KeyValue>
+                {song.tags.length > 0 && (
+                  <KeyValue label="แท็ก">
+                    <Wrap justify="flex-end" gap="1" py="2">
+                      {song.tags.map((t) => (
+                        <Badge key={t}>#{t}</Badge>
+                      ))}
+                    </Wrap>
+                  </KeyValue>
+                )}
+              </KeyValueList>
+              {song.notes && (
+                <Text fontSize="sm" whiteSpace="pre-wrap">
+                  {song.notes}
+                </Text>
               )}
-            </KeyValueList>
-            {song.notes && (
-              <Text fontSize="sm" whiteSpace="pre-wrap">
-                {song.notes}
-              </Text>
-            )}
-          </Board>
-          <KeyChords musicalKey={song.key} />
-          <Board>
-            <InstrumentNotes song={song} members={members} onChange={onChange} />
-          </Board>
-        </Stack>
-      </Grid>
+            </Board>
+            <KeyChords musicalKey={song.key} />
+          </Stack>
+        </Grid>
+
+        <Board>
+          <StemsPanel song={song} />
+        </Board>
+
+        <Board>
+          <InstrumentNotes song={song} members={members} onChange={onChange} />
+        </Board>
+      </Stack>
     </PanelBody>
   )
 }

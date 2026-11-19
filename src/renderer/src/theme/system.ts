@@ -27,6 +27,8 @@ import {
  *   accent.*  — use `colorPalette="accent"` on Chakra components
  *   success · warning · danger · info — status palettes (`colorPalette="success"`…)
  *   stemVocals … stemOther — one palette per audio stem
+ *   metro.* — metronome / beat grid highlight (`colorPalette="metro"`): neon yellow
+ *   daw.* — the beat-grid editor's fixed dark studio surface, the same in every theme
  *   accentSwatch.<name> — each accent's own color, for the accent picker
  * Chakra's built-in `bg`, `fg` and `gray.*` are re-pointed at the same values so its own
  * components follow every theme.
@@ -217,7 +219,9 @@ const config = defineConfig({
           form: { value: '24rem' }
         },
         dialog: {
-          md: { value: '45rem' }
+          md: { value: '45rem' },
+          /** Beat-grid editor */
+          xl: { value: '76rem' }
         },
         control: {
           /** Band switcher in the app header */
@@ -297,7 +301,53 @@ const config = defineConfig({
         stemBass: statusPalette('purple', STAGE_STATUS.info),
         stemGuitar: statusPalette('red', STAGE_STATUS.danger),
         stemPiano: statusPalette('blue', STAGE_STATUS.info),
-        stemOther: statusPalette('gray', n.fgMuted.stage)
+        stemOther: statusPalette('gray', n.fgMuted.stage),
+        /** Neon yellow for the metronome and beat grid; dimmed amber in stage */
+        metro: {
+          solid: tri({ light: '#facc15', dark: '#facc15', stage: '#d9a63a' }),
+          hover: tri({ light: '#eab308', dark: '#eab308', stage: '#c2922e' }),
+          contrast: tri({ light: '#18181b', dark: '#18181b', stage: '#000000' }),
+          /** Yellow text: darkened on light surfaces so it stays ≥ 4.5:1 */
+          fg: tri({ light: '#854d0e', dark: '#facc15', stage: '#d9a63a' }),
+          muted: tri({
+            light: '#fef08a',
+            dark: 'rgba(250,204,21,0.24)',
+            stage: withAlpha('#d9a63a', 0.25)
+          }),
+          subtle: tri({
+            light: '#fef9c3',
+            dark: 'rgba(250,204,21,0.14)',
+            stage: withAlpha('#d9a63a', 0.12)
+          }),
+          emphasized: tri({
+            light: '#fde047',
+            dark: 'rgba(250,204,21,0.34)',
+            stage: withAlpha('#d9a63a', 0.35)
+          }),
+          focusRing: tri({ light: '#ca8a04', dark: '#facc15', stage: '#d9a63a' }),
+          border: tri({ light: '#ca8a04', dark: '#eab308', stage: '#d9a63a' })
+        },
+        /**
+         * Beat-grid editor: an obsidian studio surface in every theme, so waveforms and the
+         * neon grid read the same whatever the app theme. Text pairs are ≥ 4.5:1 on `panel`.
+         */
+        daw: {
+          canvas: { value: '#0c0c0e' },
+          bg: { value: '#121214' },
+          panel: { value: '#18181b' },
+          raised: { value: '#222226' },
+          hover: { value: '#2c2c31' },
+          border: { value: '#27272a' },
+          borderStrong: { value: '#3f3f46' },
+          fg: { value: '#fafafa' },
+          fgMuted: { value: '#a1a1aa' },
+          /** Decorative only (pickup bar numbers, beat ticks): 3:1 */
+          fgSubtle: { value: '#7a7a85' },
+          beatLine: { value: 'rgba(255,255,255,0.10)' },
+          neon: { value: '#facc15' },
+          neonHover: { value: '#eab308' },
+          neonSubtle: { value: 'rgba(250,204,21,0.12)' }
+        }
       },
       /**
        * Layout. Spacing in components stays on the 4px scale: 1, 2, 3, 4, 6, 8, 12

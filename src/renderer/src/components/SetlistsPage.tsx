@@ -5,7 +5,6 @@ import {
   Center,
   Checkbox,
   chakra,
-  Collapsible,
   Flex,
   Grid,
   HStack,
@@ -443,12 +442,7 @@ function SetlistView({
               <PanelAction label="แก้ไขเซ็ตลิสต์" onClick={() => setEditing(true)}>
                 <Pencil />
               </PanelAction>
-              <PanelAction
-                label="แชร์ (LINE, YouTube playlist)"
-                aria-pressed={sharing}
-                variant={sharing ? 'subtle' : 'ghost'}
-                onClick={() => setSharing(!sharing)}
-              >
+              <PanelAction label="แชร์ (LINE, YouTube playlist)" onClick={() => setSharing(true)}>
                 <Share2 />
               </PanelAction>
               <PanelAction
@@ -518,28 +512,6 @@ function SetlistView({
               <Text fontSize="sm" color="fg.muted">
                 {s.notes}
               </Text>
-            )}
-
-            {sharing && (
-              <ShareTools
-                setlist={s}
-                text={text}
-                tooLong={tooLong}
-                format={format}
-                onFormat={setFormat}
-                includeProgress={includeProgress}
-                onIncludeProgress={setIncludeProgress}
-                playlist={playlist}
-                onCopy={async () => {
-                  if ((await run(window.setlistic.system.copyText(text))) !== undefined)
-                    toast(
-                      format === 'short'
-                        ? 'คัดลอกแล้ว ไปวางในแชตได้เลย'
-                        : 'คัดลอกแล้ว ไปวางในกลุ่ม LINE ได้เลย'
-                    )
-                }}
-                onOpen={(url) => run(window.setlistic.system.openExternal(url))}
-              />
             )}
 
             {s.items.length === 0 ? (
@@ -628,6 +600,28 @@ function SetlistView({
         />
       )}
 
+      <Dialog open={sharing} onClose={() => setSharing(false)} title="แชร์เซ็ตลิสต์">
+        <ShareTools
+          setlist={s}
+          text={text}
+          tooLong={tooLong}
+          format={format}
+          onFormat={setFormat}
+          includeProgress={includeProgress}
+          onIncludeProgress={setIncludeProgress}
+          playlist={playlist}
+          onCopy={async () => {
+            if ((await run(window.setlistic.system.copyText(text))) !== undefined)
+              toast(
+                format === 'short'
+                  ? 'คัดลอกแล้ว ไปวางในแชตได้เลย'
+                  : 'คัดลอกแล้ว ไปวางในกลุ่ม LINE ได้เลย'
+              )
+          }}
+          onOpen={(url) => run(window.setlistic.system.openExternal(url))}
+        />
+      </Dialog>
+
       <ItemDialog item={editingItem} onClose={() => setEditingItem(null)} onSubmit={updateItem} />
 
       <AddSongsDialog
@@ -683,7 +677,7 @@ function Meter({
   )
 }
 
-/** LINE text, copy/send and YouTube playlist; shown under the header while sharing is on. */
+/** LINE text, copy/send and YouTube playlist; the body of the share dialog. */
 function ShareTools({
   setlist: s,
   text,
@@ -708,104 +702,94 @@ function ShareTools({
   onOpen: (url: string) => void
 }): React.JSX.Element {
   return (
-    <Wrap
-      as="section"
-      aria-label="แชร์เซ็ตลิสต์"
-      align="center"
-      gap="2"
-      rounded="card"
-      borderWidth="1px"
-      bg="bg.panel"
-      p="panel.px"
-    >
-      <SegmentGroup.Root
-        size="sm"
-        value={format}
-        onValueChange={(e) => onFormat(e.value as SummaryFormat)}
-        aria-label="รูปแบบข้อความ"
-      >
-        <SegmentGroup.Indicator />
-        <SegmentGroup.Items items={SUMMARY_FORMATS} fontWeight="semibold" />
-      </SegmentGroup.Root>
-      <Button variant="outline" disabled={s.items.length === 0} onClick={onCopy}>
-        <Copy /> คัดลอกข้อความ
-      </Button>
-      <Button
-        variant="outline"
-        disabled={s.items.length === 0 || format === 'short'}
-        title={format === 'short' ? 'ส่งเข้า LINE ใช้แบบละเอียด' : undefined}
-        onClick={() => onOpen(lineShareUrl(text))}
-      >
-        <Send /> ส่งเข้า LINE
-      </Button>
-      <Button
-        variant="outline"
-        disabled={!playlist}
-        title={
-          playlist
-            ? `เล่น ${playlist.videoCount} เพลงต่อกันตามลำดับ` +
-              (playlist.missingCount ? ` · ข้าม ${playlist.missingCount} เพลงที่ไม่มีลิงก์` : '') +
-              (playlist.truncated ? ` · สูงสุด ${YOUTUBE_PLAYLIST_LIMIT} เพลงแรก` : '')
-            : 'ยังไม่มีเพลงที่มีลิงก์ YouTube'
-        }
-        onClick={() => playlist && onOpen(playlist.url)}
-      >
-        <CirclePlay /> YouTube Playlist{playlist && ` (${playlist.videoCount})`}
-      </Button>
-      <Checkbox.Root
-        ml="auto"
-        size="sm"
-        colorPalette="accent"
-        checked={includeProgress}
-        onCheckedChange={(e) => onIncludeProgress(e.checked === true)}
-      >
-        <Checkbox.HiddenInput />
-        <Checkbox.Control />
-        <Checkbox.Label color="fg.muted" fontWeight="normal">
-          แนบสถานะการซ้อม
-        </Checkbox.Label>
-      </Checkbox.Root>
-      <Collapsible.Root w="full" fontSize="sm">
-        <Collapsible.Trigger
-          cursor="pointer"
-          color="fg.muted"
-          _hover={{ color: 'fg.default' }}
-          textAlign="left"
+    <Stack gap="4">
+      <Wrap align="center" justify="space-between" gap="2">
+        <SegmentGroup.Root
+          size="sm"
+          value={format}
+          onValueChange={(e) => onFormat(e.value as SummaryFormat)}
+          aria-label="รูปแบบข้อความ"
         >
-          ดูตัวอย่างข้อความ{' '}
+          <SegmentGroup.Indicator />
+          <SegmentGroup.Items items={SUMMARY_FORMATS} fontWeight="semibold" />
+        </SegmentGroup.Root>
+        <Checkbox.Root
+          size="sm"
+          colorPalette="accent"
+          checked={includeProgress}
+          onCheckedChange={(e) => onIncludeProgress(e.checked === true)}
+        >
+          <Checkbox.HiddenInput />
+          <Checkbox.Control />
+          <Checkbox.Label color="fg.muted" fontWeight="normal">
+            แนบสถานะการซ้อม
+          </Checkbox.Label>
+        </Checkbox.Root>
+      </Wrap>
+
+      <Stack gap="2" fontSize="sm">
+        <HStack justify="space-between" color="fg.muted">
+          <Text>ตัวอย่างข้อความ</Text>
           <Span
             fontFamily="mono"
             fontSize="xs"
             fontVariantNumeric="tabular-nums"
             color={tooLong ? 'fg.error' : undefined}
           >
-            ({text.length.toLocaleString()}
-            {format === 'short' && `/${SHORT_SUMMARY_LIMIT.toLocaleString()}`} ตัวอักษร)
+            {text.length.toLocaleString()}
+            {format === 'short' && `/${SHORT_SUMMARY_LIMIT.toLocaleString()}`} ตัวอักษร
           </Span>
-        </Collapsible.Trigger>
-        <Collapsible.Content>
-          {tooLong && (
-            <Text mt="2" fontSize="xs" color="fg.error">
-              ยาวเกินที่ IG ส่งได้ในข้อความเดียว ลองย่อชื่อเซ็ต/สถานที่ หรือแบ่งเซ็ตเป็นสองช่วง
-            </Text>
-          )}
-          <Box
-            as="pre"
-            mt="2"
-            maxH="72"
-            overflow="auto"
-            rounded="inset"
-            bg="bg.muted"
-            p="3"
-            fontFamily="body"
-            fontSize="xs"
-            whiteSpace="pre-wrap"
-          >
-            {text}
-          </Box>
-        </Collapsible.Content>
-      </Collapsible.Root>
-    </Wrap>
+        </HStack>
+        {tooLong && (
+          <Text fontSize="xs" color="fg.error">
+            ยาวเกินที่ IG ส่งได้ในข้อความเดียว ลองย่อชื่อเซ็ต/สถานที่ หรือแบ่งเซ็ตเป็นสองช่วง
+          </Text>
+        )}
+        <Box
+          as="pre"
+          maxH="72"
+          overflow="auto"
+          rounded="inset"
+          bg="bg.muted"
+          p="3"
+          fontFamily="body"
+          fontSize="xs"
+          whiteSpace="pre-wrap"
+        >
+          {text}
+        </Box>
+      </Stack>
+
+      <Wrap gap="2" justify="flex-end">
+        <Button
+          variant="outline"
+          disabled={!playlist}
+          title={
+            playlist
+              ? `เล่น ${playlist.videoCount} เพลงต่อกันตามลำดับ` +
+                (playlist.missingCount
+                  ? ` · ข้าม ${playlist.missingCount} เพลงที่ไม่มีลิงก์`
+                  : '') +
+                (playlist.truncated ? ` · สูงสุด ${YOUTUBE_PLAYLIST_LIMIT} เพลงแรก` : '')
+              : 'ยังไม่มีเพลงที่มีลิงก์ YouTube'
+          }
+          onClick={() => playlist && onOpen(playlist.url)}
+        >
+          <CirclePlay /> YouTube Playlist{playlist && ` (${playlist.videoCount})`}
+        </Button>
+        <Button
+          variant="outline"
+          disabled={s.items.length === 0 || format === 'short'}
+          title={format === 'short' ? 'ส่งเข้า LINE ใช้แบบละเอียด' : undefined}
+          onClick={() => onOpen(lineShareUrl(text))}
+        >
+          <Send /> ส่งเข้า LINE
+        </Button>
+        <Button colorPalette="accent" disabled={s.items.length === 0} onClick={onCopy}>
+          <Copy /> คัดลอกข้อความ
+        </Button>
+      </Wrap>
+    </Stack>
   )
 }
 

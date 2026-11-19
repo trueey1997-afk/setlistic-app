@@ -1,34 +1,11 @@
 import { useEffect, useState } from 'react'
-import {
-  Alert,
-  Box,
-  Button,
-  Code,
-  Flex,
-  HStack,
-  IconButton,
-  Progress,
-  Slider,
-  Stack,
-  Text
-} from '@chakra-ui/react'
-import { AudioLines, Loader2, Pause, Play, RotateCw, Trash2, Volume2, Wand2, X } from 'lucide-react'
-import { STEM_LABEL, STEM_NAMES, type Song, type StemName, type StemsState } from '@shared/types'
-import { formatClock } from '@shared/format'
+import { Alert, Box, Button, Code, HStack, Progress, Stack, Text } from '@chakra-ui/react'
+import { AudioLines, Loader2, RotateCw, Trash2, Wand2, X } from 'lucide-react'
+import type { BeatGrid, Song, StemsState } from '@shared/types'
 import { useAsync } from '@renderer/hooks/useAsync'
-import { useStemPlayer } from '@renderer/hooks/useStemPlayer'
 import { useRun } from './toast'
 import { RowAction, SectionLabel } from './ui'
-
-/** Theme palette per stem (see theme/system.ts). */
-const STEM_COLOR: Record<StemName, string> = {
-  vocals: 'stemVocals',
-  drums: 'stemDrums',
-  bass: 'stemBass',
-  guitar: 'stemGuitar',
-  piano: 'stemPiano',
-  other: 'stemOther'
-}
+import { SongStemsMixer } from './SongStemsMixer'
 
 const PHASE_LABEL = {
   download: 'กำลังดาวน์โหลดเสียงจาก YouTube…',
@@ -46,11 +23,14 @@ const INSTALL_COMMANDS = [
  */
 export function StemsPanel({
   song,
-  bare
+  bare,
+  compact
 }: {
   song: Song
   /** Leave out the section label (when a fold header already names it) */
   bare?: boolean
+  /** Narrow column (the inspector): the mixer uses one horizontal strip per stem */
+  compact?: boolean
 }): React.JSX.Element {
   const run = useRun()
   const stems = useAsync(() => window.setlistic.stems.get(song.id), `stems:${song.id}`)
@@ -87,6 +67,18 @@ export function StemsPanel({
   async function cancel(): Promise<void> {
     await run(window.setlistic.stems.cancel(song.id))
     stems.reload()
+  }
+
+  /** Optimistic: the new grid applies at once, the file is written behind it (undone on error) */
+  async function saveGrid(grid: BeatGrid): Promise<boolean> {
+    if (!state) return false
+    setState({ ...state, grid })
+    const saved = await run(window.setlistic.stems.saveGrid(song.id, grid))
+    if (!saved) {
+      setState(state)
+      return false
+    }
+    return true
   }
 
   async function remove(): Promise<void> {
@@ -143,7 +135,20 @@ export function StemsPanel({
               </Alert.Title>
             </Alert.Root>
           )}
-          <Mixer key={state.stems.map((s) => s.url).join()} stems={state.stems} />
+          <SongStemsMixer
+            key={state.stems.map((s) => s.url).join()}
+            compact={compact}
+            onSaveGrid={saveGrid}
+            songData={{
+              title: song.title,
+              artist: song.artist,
+              stems: state.stems,
+              duration: song.durationSec,
+              initialKey: song.key,
+              bpm: song.bpm,
+              grid: state.grid
+            }}
+          />
         </>
       ) : (
         <Stack gap="2">
@@ -245,183 +250,5 @@ function MissingTools({
         </Alert.Description>
       </Alert.Content>
     </Alert.Root>
-  )
-}
-
-function Mixer({ stems }: { stems: { name: StemName; url: string }[] }): React.JSX.Element {
-  const player = useStemPlayer(stems)
-  const anySolo = STEM_NAMES.some((n) => player.mix[n].solo)
-  const loading = player.status === 'loading'
-
-  return (
-    <Stack gap="3">
-      {/* Transport */}
-      <HStack gap="2">
-        <IconButton
-          variant="subtle"
-          colorPalette="accent"
-          rounded="full"
-          aria-label={player.playing ? 'หยุด' : 'เล่น'}
-          loading={loading}
-          onClick={player.playing ? player.pause : player.play}
-        >
-          {player.playing ? <Pause /> : <Play />}
-        </IconButton>
-        <Stack flex="1" gap="1">
-          <Slider.Root
-            size="sm"
-            colorPalette="accent"
-            min={0}
-            max={player.duration || 1}
-            step={0.1}
-            value={[player.position]}
-            disabled={player.status !== 'ready'}
-            onValueChange={(e) => player.seek(e.value[0])}
-            aria-label={['ตำแหน่งเพลง']}
-          >
-            <Slider.Control>
-              <Slider.Track>
-                <Slider.Range />
-              </Slider.Track>
-              <Slider.Thumbs />
-            </Slider.Control>
-          </Slider.Root>
-          <Flex
-            justify="space-between"
-            fontFamily="mono"
-            fontSize="xs"
-            color="fg.muted"
-            fontVariantNumeric="tabular-nums"
-          >
-            <span>{formatClock(Math.floor(player.position))}</span>
-            <span>
-              {loading
-                ? `กำลังโหลด ${player.loadedCount}/${stems.length}`
-                : player.duration
-                  ? formatClock(Math.round(player.duration))
-                  : 'กด ▶ เพื่อโหลดเสียง'}
-            </span>
-          </Flex>
-        </Stack>
-      </HStack>
-      {player.error && (
-        <Text fontSize="xs" color="fg.error">
-          {player.error}
-        </Text>
-      )}
-
-      {/* One strip per stem */}
-      <Stack gap="2">
-        {STEM_NAMES.map((name) => {
-          const m = player.mix[name]
-          const silent = anySolo ? !m.solo : m.muted
-          return (
-            <HStack key={name} gap="2" opacity={silent ? 0.45 : 1}>
-              <Box boxSize="3" rounded="full" flexShrink={0} bg={`${STEM_COLOR[name]}.solid`} />
-              <Text w="12" flexShrink={0} fontSize="sm" fontWeight="semibold" truncate>
-                {STEM_LABEL[name]}
-              </Text>
-              <Button
-                size="xs"
-                w="8"
-                px="0"
-                variant={m.muted ? 'solid' : 'outline'}
-                colorPalette={m.muted ? 'danger' : 'gray'}
-                aria-pressed={m.muted}
-                aria-label={`ปิดเสียง${STEM_LABEL[name]}`}
-                title={`ปิดเสียง${STEM_LABEL[name]}`}
-                onClick={() => player.setMix(name, { muted: !m.muted })}
-              >
-                M
-              </Button>
-              <Button
-                size="xs"
-                w="8"
-                px="0"
-                variant={m.solo ? 'solid' : 'outline'}
-                colorPalette={m.solo ? 'warning' : 'gray'}
-                aria-pressed={m.solo}
-                aria-label={`ฟังเฉพาะ${STEM_LABEL[name]}`}
-                title={`ฟังเฉพาะ${STEM_LABEL[name]}`}
-                onClick={() => player.setMix(name, { solo: !m.solo })}
-              >
-                S
-              </Button>
-              <Slider.Root
-                flex="1"
-                size="sm"
-                colorPalette={STEM_COLOR[name]}
-                min={0}
-                max={100}
-                value={[Math.round(m.volume * 100)]}
-                onValueChange={(e) => player.setMix(name, { volume: e.value[0] / 100 })}
-                aria-label={[`ระดับเสียง${STEM_LABEL[name]}`]}
-              >
-                <Slider.Control>
-                  <Slider.Track>
-                    <Slider.Range />
-                  </Slider.Track>
-                  <Slider.Thumbs />
-                </Slider.Control>
-              </Slider.Root>
-              <Text
-                w="8"
-                flexShrink={0}
-                textAlign="right"
-                fontFamily="mono"
-                fontVariantNumeric="tabular-nums"
-                fontSize="xs"
-                color="fg.muted"
-              >
-                {Math.round(m.volume * 100)}
-              </Text>
-            </HStack>
-          )
-        })}
-      </Stack>
-
-      {/* Master: after every stem, lined up with the stem sliders */}
-      <HStack gap="2" borderTopWidth="1px" pt="3">
-        <Box boxSize="3" flexShrink={0} />
-        <Text w="12" flexShrink={0} fontSize="sm" fontWeight="bold" truncate>
-          Master
-        </Text>
-        {/* Same width as the M and S buttons above */}
-        <HStack gap="2" flexShrink={0} color="fg.muted">
-          <Flex w="8" justify="center">
-            <Volume2 size={16} />
-          </Flex>
-          <Box w="8" />
-        </HStack>
-        <Slider.Root
-          flex="1"
-          size="sm"
-          colorPalette="accent"
-          min={0}
-          max={100}
-          value={[Math.round(player.masterVolume * 100)]}
-          onValueChange={(e) => player.setMasterVolume(e.value[0] / 100)}
-          aria-label={['ระดับเสียงรวม (Master)']}
-        >
-          <Slider.Control>
-            <Slider.Track>
-              <Slider.Range />
-            </Slider.Track>
-            <Slider.Thumbs />
-          </Slider.Control>
-        </Slider.Root>
-        <Text
-          w="8"
-          flexShrink={0}
-          textAlign="right"
-          fontFamily="mono"
-          fontVariantNumeric="tabular-nums"
-          fontSize="xs"
-          fontWeight="bold"
-        >
-          {Math.round(player.masterVolume * 100)}
-        </Text>
-      </HStack>
-    </Stack>
   )
 }

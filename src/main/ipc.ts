@@ -12,7 +12,7 @@ import type { BandRepository } from './db/bandRepository'
 import type { SongRepository } from './db/songRepository'
 import type { SetlistRepository } from './db/setlistRepository'
 import { NotFoundError } from './db/errors'
-import type { StemsService } from './stems'
+import { beatGridSchema, type StemsService } from './stems'
 
 // ── Validation: the renderer is treated as untrusted input ──
 
@@ -153,7 +153,8 @@ export function createHandlers(
         return stems.process(song.id, song.youtubeUrl)
       },
       cancel: (songId) => stems.cancel(id.parse(songId)),
-      remove: (songId) => stems.remove(id.parse(songId))
+      remove: (songId) => stems.remove(id.parse(songId)),
+      saveGrid: (songId, grid) => stems.saveGrid(id.parse(songId), beatGridSchema.parse(grid))
     },
     system: {
       copyText: (value) => clipboard.writeText(text(100_000).parse(value)),

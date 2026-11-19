@@ -3,7 +3,16 @@ import { existsSync, readdirSync } from 'fs'
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'fs/promises'
 import { join } from 'path'
 import { protocol } from 'electron'
-import { STEM_NAMES, type StemName, type StemsState, type StemsTools } from '@shared/types'
+import { z } from 'zod'
+import {
+  STEM_NAMES,
+  TIME_SIGNATURES,
+  type BeatGrid,
+  type StemName,
+  type StemsState,
+  type StemsTools
+} from '@shared/types'
+import { BPM_RANGE, MIN_OFFSET_MS } from '@shared/beatGrid'
 import separateScript from '../../resources/stems/separate.py?asset'
 
 /**
@@ -31,6 +40,24 @@ export function registerStemsScheme(): void {
 const PYTHON =
   process.env['SETLISTIC_PYTHON'] || (process.platform === 'win32' ? 'python' : 'python3')
 const SOURCE_FILE = 'source.json'
+/** Beat grid lined up to this folder's stems (see BeatGrid) */
+const GRID_FILE = 'grid.json'
+
+/** A beat grid from the renderer or from disk; numbers are rounded to what the UI edits. */
+export const beatGridSchema = z.object({
+  bpm: z
+    .number()
+    .min(BPM_RANGE.min)
+    .max(BPM_RANGE.max)
+    .transform((n) => Math.round(n * 100) / 100),
+  offsetMs: z
+    .number()
+    .min(MIN_OFFSET_MS)
+    .max(86_400_000)
+    .transform((n) => Math.round(n * 10) / 10),
+  timeSignature: z.enum(TIME_SIGNATURES),
+  countIn: z.boolean()
+})
 
 interface Job {
   state: StemsState
@@ -44,6 +71,8 @@ export interface StemsService {
   process(songId: number, youtubeUrl: string): Promise<StemsState>
   cancel(songId: number): void
   remove(songId: number): Promise<void>
+  /** Stores the beat grid next to the song's stems (which must exist). */
+  saveGrid(songId: number, grid: BeatGrid): Promise<BeatGrid>
   /** Kills running jobs; call when the app quits. */
   shutdown(): void
 }
@@ -82,13 +111,22 @@ export function createStemsService(root: string): StemsService {
     const files = existsSync(dir) ? await readdir(dir) : []
     const complete = STEM_NAMES.every((n) => files.includes(`${n}.flac`))
     if (!complete) {
-      return { status: 'none', phase: null, progress: 0, error: null, sourceUrl: null, stems: [] }
+      return {
+        status: 'none',
+        phase: null,
+        progress: 0,
+        error: null,
+        sourceUrl: null,
+        stems: [],
+        grid: null
+      }
     }
-    let sourceUrl: string | null = null
+    const sourceUrl = await readSourceUrl(dir)
+    let grid: BeatGrid | null = null
     try {
-      sourceUrl = JSON.parse(await readFile(join(dir, SOURCE_FILE), 'utf8')).url ?? null
+      grid = beatGridSchema.parse(JSON.parse(await readFile(join(dir, GRID_FILE), 'utf8')))
     } catch {
-      // Older or hand-made folder; fine
+      // Not aligned yet (or an unreadable file): the renderer starts from the song's BPM
     }
     // Cache-buster so a re-processed song isn't served from the old fetch cache
     const version = (await stat(join(dir, 'vocals.flac'))).mtimeMs.toFixed(0)
@@ -98,6 +136,7 @@ export function createStemsService(root: string): StemsService {
       progress: 1,
       error: null,
       sourceUrl,
+      grid,
       stems: STEM_NAMES.map((name) => ({
         name,
         url: `${STEMS_SCHEME}://songs/${songId}/${name}.flac?v=${version}`
@@ -186,10 +225,13 @@ export function createStemsService(root: string): StemsService {
       })
 
       // Swap the new stems in only once all six exist
+      const previousUrl = await readSourceUrl(dir)
       for (const name of STEM_NAMES) {
         await rename(join(work, `${name}.flac`), join(dir, `${name}.flac`))
       }
       await writeFile(join(dir, SOURCE_FILE), JSON.stringify({ url: youtubeUrl }))
+      // Audio from another link starts somewhere else, so its old grid would be off
+      if (previousUrl !== youtubeUrl) await rm(join(dir, GRID_FILE), { force: true })
       await rm(work, { recursive: true, force: true })
       jobs.delete(songId)
     } catch (err) {
@@ -264,9 +306,27 @@ export function createStemsService(root: string): StemsService {
       await rm(dirOf(songId), { recursive: true, force: true })
     },
 
+    async saveGrid(songId, grid) {
+      // Cheap check (no folder scan): the grid only belongs next to finished stems
+      const dir = dirOf(songId)
+      if (!STEM_NAMES.every((n) => existsSync(join(dir, `${n}.flac`))))
+        throw new Error('เพลงนี้ยังไม่มี stems')
+      await writeFile(join(dir, GRID_FILE), JSON.stringify(grid))
+      return grid
+    },
+
     shutdown() {
       for (const job of jobs.values()) kill(job)
     }
+  }
+}
+
+/** YouTube link the folder's stems were made from, or null for an older / hand-made folder. */
+async function readSourceUrl(dir: string): Promise<string | null> {
+  try {
+    return JSON.parse(await readFile(join(dir, SOURCE_FILE), 'utf8')).url ?? null
+  } catch {
+    return null
   }
 }
 

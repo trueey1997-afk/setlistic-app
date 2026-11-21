@@ -10,9 +10,16 @@ import {
   type MemberInput
 } from '@shared/types'
 import { useAsync } from '@renderer/hooks/useAsync'
-import { useRun } from './toast'
-import { Shell, ShellMain } from './shell'
-import { Badge, PanelBody, PanelHeader, Placeholder, RowAction, SectionLabel } from './ui'
+import { useRun } from '@renderer/components/toast'
+import { Shell, ShellMain } from '@renderer/components/shell'
+import {
+  Badge,
+  PanelBody,
+  PanelHeader,
+  Placeholder,
+  RowAction,
+  SectionLabel
+} from '@renderer/components/ui'
 
 /** Create-a-band screen: shown on first launch, or from "+ สร้างวงใหม่". */
 export function BandOnboarding({

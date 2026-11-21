@@ -59,9 +59,9 @@ import {
 import { buildYouTubePlaylist, YOUTUBE_PLAYLIST_LIMIT } from '@shared/youtube'
 import { useAsync } from '@renderer/hooks/useAsync'
 import { ItemDialog, ProgressChips, SetlistItems } from './SetlistItems'
-import { StageMode } from './StageMode'
-import { YouTubePlayer } from './SongMedia'
-import { SongStatusBadge } from './links'
+import { StageMode } from '@renderer/features/stageMode'
+import { YouTubePlayer } from '@renderer/features/songs'
+import { SongStatusBadge } from '@renderer/components/links'
 import {
   InspectorToggle,
   RailItem,
@@ -72,8 +72,8 @@ import {
   ShellSidebar,
   SidebarCollapse,
   useShell
-} from './shell'
-import { useRun, useToast } from './toast'
+} from '@renderer/components/shell'
+import { useRun, useToast } from '@renderer/components/toast'
 import {
   Badge,
   Dialog,
@@ -88,7 +88,7 @@ import {
   Placeholder,
   SearchGroup,
   SectionLabel
-} from './ui'
+} from '@renderer/components/ui'
 
 const DENSITY_KEY = 'setlistic-setlist-density'
 

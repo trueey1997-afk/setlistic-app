@@ -46,8 +46,8 @@ import {
 } from '@shared/types'
 import { formatClock } from '@shared/format'
 import { isItemReady } from '@shared/lineSummary'
-import { KeyChords } from './KeyChords'
-import { Badge, Dialog, Field, RowAction, selectedBar } from './ui'
+import { KeyChords } from '@renderer/features/songs'
+import { Badge, Dialog, Field, RowAction, selectedBar } from '@renderer/components/ui'
 
 const NEXT_STATUS: Record<PracticeStatus, PracticeStatus> = {
   not_started: 'practicing',

@@ -42,8 +42,8 @@ import { useAsync } from '@renderer/hooks/useAsync'
 import { InstrumentNotes } from './InstrumentNotes'
 import { KeyChords } from './KeyChords'
 import { SongFormDialog } from './SongForm'
-import { SongLinks, SongStatusBadge } from './links'
-import { StemsPanel } from './Stems'
+import { SongLinks, SongStatusBadge } from '@renderer/components/links'
+import { StemsPanel } from '@renderer/features/stems'
 import {
   ChordControls,
   ChordSourceSwitch,
@@ -51,7 +51,7 @@ import {
   ChordWebNav,
   YouTubePlayer
 } from './SongMedia'
-import { useChordShortcuts, useChordViewer } from '@renderer/hooks/useChordViewer'
+import { useChordShortcuts, useChordViewer } from './useChordViewer'
 import {
   InspectorToggle,
   RailItem,
@@ -62,8 +62,8 @@ import {
   ShellSidebar,
   SidebarCollapse,
   useShell
-} from './shell'
-import { useRun } from './toast'
+} from '@renderer/components/shell'
+import { useRun } from '@renderer/components/toast'
 import {
   Badge,
   EmptyState,
@@ -78,7 +78,7 @@ import {
   PanelToolbar,
   SearchGroup,
   SectionLabel
-} from './ui'
+} from '@renderer/components/ui'
 
 export function SongLibrary({ bandId }: { bandId: number }): React.JSX.Element {
   const run = useRun()

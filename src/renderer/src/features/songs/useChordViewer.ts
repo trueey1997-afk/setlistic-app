@@ -1,5 +1,5 @@
 /**
- * Chord-sheet state shared by the pieces in components/SongMedia.tsx (auto-scroll, speed,
+ * Chord-sheet state shared by the pieces in SongMedia.tsx (auto-scroll, speed,
  * text size, source, webview navigation) and the song page's keyboard shortcuts.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'

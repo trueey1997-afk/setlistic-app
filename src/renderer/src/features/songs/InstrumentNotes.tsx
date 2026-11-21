@@ -22,9 +22,9 @@ import {
   type Member,
   type Song
 } from '@shared/types'
-import { TabLink } from './links'
-import { useRun } from './toast'
-import { RowAction, SectionLabel } from './ui'
+import { TabLink } from '@renderer/components/links'
+import { useRun } from '@renderer/components/toast'
+import { RowAction, SectionLabel } from '@renderer/components/ui'
 
 /** Per-member, per-instrument notes and tab links for one song. */
 export function InstrumentNotes({

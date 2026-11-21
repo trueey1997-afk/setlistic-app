@@ -3,8 +3,8 @@ import { Alert, Box, Button, Code, HStack, Progress, Stack, Text } from '@chakra
 import { AudioLines, Loader2, RotateCw, Trash2, Wand2, X } from 'lucide-react'
 import type { BeatGrid, Song, StemsState } from '@shared/types'
 import { useAsync } from '@renderer/hooks/useAsync'
-import { useRun } from './toast'
-import { RowAction, SectionLabel } from './ui'
+import { useRun } from '@renderer/components/toast'
+import { RowAction, SectionLabel } from '@renderer/components/ui'
 import { SongStemsMixer } from './SongStemsMixer'
 
 const PHASE_LABEL = {

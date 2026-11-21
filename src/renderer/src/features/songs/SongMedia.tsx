@@ -21,8 +21,8 @@ import {
   useChordViewer,
   type ChordViewer,
   type WebviewElement
-} from '@renderer/hooks/useChordViewer'
-import { Placeholder, RowAction, Tip } from './ui'
+} from './useChordViewer'
+import { Placeholder, RowAction, Tip } from '@renderer/components/ui'
 
 const BASE_FONT_PX = 15
 

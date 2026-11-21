@@ -5,9 +5,9 @@ import { useAsync } from './hooks/useAsync'
 import { AccentMenu, ThemeMenu } from './components/ThemeMenu'
 import { ToastProvider } from './components/toast'
 import { ShellProvider } from './components/shell'
-import { BandOnboarding, BandPage } from './components/BandPage'
-import { SongLibrary } from './components/SongLibrary'
-import { SetlistsPage } from './components/SetlistsPage'
+import { BandOnboarding, BandPage } from '@renderer/features/band'
+import { SongLibrary } from '@renderer/features/songs'
+import { SetlistsPage } from '@renderer/features/setlists'
 
 type Tab = 'setlists' | 'songs' | 'band'
 const TABS: { id: Tab; label: string }[] = [

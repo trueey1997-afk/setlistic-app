@@ -13,8 +13,8 @@ import {
 } from 'lucide-react'
 import type { SetlistDetail, SetlistItem } from '@shared/types'
 import { formatClock } from '@shared/format'
-import { ChordPane } from './SongMedia'
-import { ListRow, selectedBar } from './ui'
+import { ChordPane } from '@renderer/features/songs'
+import { ListRow, selectedBar } from '@renderer/components/ui'
 
 const ORDER_KEY = 'stage.showOrder'
 

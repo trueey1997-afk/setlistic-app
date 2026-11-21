@@ -1,19 +1,28 @@
 import { spawn, type ChildProcess } from 'child_process'
-import { existsSync, readdirSync } from 'fs'
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'fs/promises'
 import { join } from 'path'
 import { protocol } from 'electron'
-import { z } from 'zod'
 import {
   STEM_NAMES,
-  TIME_SIGNATURES,
   type BeatGrid,
   type StemName,
   type StemsState,
   type StemsTools
 } from '@shared/types'
-import { BPM_RANGE, MIN_OFFSET_MS } from '@shared/beatGrid'
-import separateScript from '../../resources/stems/separate.py?asset'
+import { beatGridSchema } from '@shared/validators'
+import {
+  filesExist,
+  listDir,
+  listDirSync,
+  modifiedTime,
+  moveFile,
+  pathExists,
+  readBytes,
+  readJson,
+  removePath,
+  resetDir,
+  writeJson
+} from './fileService'
+import separateScript from '../../../resources/python/stems/separate.py?asset'
 
 /**
  * Splits a song's YouTube audio into 6 stems, entirely on this computer:
@@ -42,22 +51,6 @@ const PYTHON =
 const SOURCE_FILE = 'source.json'
 /** Beat grid lined up to this folder's stems (see BeatGrid) */
 const GRID_FILE = 'grid.json'
-
-/** A beat grid from the renderer or from disk; numbers are rounded to what the UI edits. */
-export const beatGridSchema = z.object({
-  bpm: z
-    .number()
-    .min(BPM_RANGE.min)
-    .max(BPM_RANGE.max)
-    .transform((n) => Math.round(n * 100) / 100),
-  offsetMs: z
-    .number()
-    .min(MIN_OFFSET_MS)
-    .max(86_400_000)
-    .transform((n) => Math.round(n * 10) / 10),
-  timeSignature: z.enum(TIME_SIGNATURES),
-  countIn: z.boolean()
-})
 
 interface Job {
   state: StemsState
@@ -97,7 +90,7 @@ export function createStemsService(root: string): StemsService {
       return new Response('Not found', { status: 404 })
     }
     try {
-      const data = await readFile(join(dirOf(songId), `${name}.flac`))
+      const data = await readBytes(join(dirOf(songId), `${name}.flac`))
       return new Response(data, {
         headers: { 'content-type': 'audio/flac', 'access-control-allow-origin': '*' }
       })
@@ -108,7 +101,7 @@ export function createStemsService(root: string): StemsService {
 
   async function readyState(songId: number): Promise<StemsState> {
     const dir = dirOf(songId)
-    const files = existsSync(dir) ? await readdir(dir) : []
+    const files = await listDir(dir)
     const complete = STEM_NAMES.every((n) => files.includes(`${n}.flac`))
     if (!complete) {
       return {
@@ -124,12 +117,12 @@ export function createStemsService(root: string): StemsService {
     const sourceUrl = await readSourceUrl(dir)
     let grid: BeatGrid | null = null
     try {
-      grid = beatGridSchema.parse(JSON.parse(await readFile(join(dir, GRID_FILE), 'utf8')))
+      grid = beatGridSchema.parse(await readJson(join(dir, GRID_FILE)))
     } catch {
       // Not aligned yet (or an unreadable file): the renderer starts from the song's BPM
     }
     // Cache-buster so a re-processed song isn't served from the old fetch cache
-    const version = (await stat(join(dir, 'vocals.flac'))).mtimeMs.toFixed(0)
+    const version = (await modifiedTime(join(dir, 'vocals.flac'))).toFixed(0)
     return {
       status: 'ready',
       phase: null,
@@ -181,8 +174,7 @@ export function createStemsService(root: string): StemsService {
   async function runJob(songId: number, youtubeUrl: string, job: Job): Promise<void> {
     const dir = dirOf(songId)
     const work = join(dir, 'work')
-    await rm(work, { recursive: true, force: true })
-    await mkdir(work, { recursive: true })
+    await resetDir(work)
     const set = (patch: Partial<StemsState>): void => {
       job.state = { ...job.state, ...patch }
     }
@@ -227,15 +219,15 @@ export function createStemsService(root: string): StemsService {
       // Swap the new stems in only once all six exist
       const previousUrl = await readSourceUrl(dir)
       for (const name of STEM_NAMES) {
-        await rename(join(work, `${name}.flac`), join(dir, `${name}.flac`))
+        await moveFile(join(work, `${name}.flac`), join(dir, `${name}.flac`))
       }
-      await writeFile(join(dir, SOURCE_FILE), JSON.stringify({ url: youtubeUrl }))
+      await writeJson(join(dir, SOURCE_FILE), { url: youtubeUrl })
       // Audio from another link starts somewhere else, so its old grid would be off
-      if (previousUrl !== youtubeUrl) await rm(join(dir, GRID_FILE), { force: true })
-      await rm(work, { recursive: true, force: true })
+      if (previousUrl !== youtubeUrl) await removePath(join(dir, GRID_FILE))
+      await removePath(work)
       jobs.delete(songId)
     } catch (err) {
-      await rm(work, { recursive: true, force: true }).catch(() => {})
+      await removePath(work).catch(() => {})
       if (job.cancelled) {
         jobs.delete(songId)
         return
@@ -303,15 +295,20 @@ export function createStemsService(root: string): StemsService {
       const job = jobs.get(songId)
       if (job) kill(job)
       jobs.delete(songId)
-      await rm(dirOf(songId), { recursive: true, force: true })
+      await removePath(dirOf(songId))
     },
 
     async saveGrid(songId, grid) {
       // Cheap check (no folder scan): the grid only belongs next to finished stems
       const dir = dirOf(songId)
-      if (!STEM_NAMES.every((n) => existsSync(join(dir, `${n}.flac`))))
+      if (
+        !filesExist(
+          dir,
+          STEM_NAMES.map((n) => `${n}.flac`)
+        )
+      )
         throw new Error('เพลงนี้ยังไม่มี stems')
-      await writeFile(join(dir, GRID_FILE), JSON.stringify(grid))
+      await writeJson(join(dir, GRID_FILE), grid)
       return grid
     },
 
@@ -323,11 +320,8 @@ export function createStemsService(root: string): StemsService {
 
 /** YouTube link the folder's stems were made from, or null for an older / hand-made folder. */
 async function readSourceUrl(dir: string): Promise<string | null> {
-  try {
-    return JSON.parse(await readFile(join(dir, SOURCE_FILE), 'utf8')).url ?? null
-  } catch {
-    return null
-  }
+  const source = (await readJson(join(dir, SOURCE_FILE))) as { url?: string | null } | null
+  return source?.url ?? null
 }
 
 /** Runs a command and returns its stdout, or null if it can't start or fails. */
@@ -349,13 +343,13 @@ function findWingetFfmpeg(): string | null {
   const local = process.env['LOCALAPPDATA']
   if (process.platform !== 'win32' || !local) return null
   const links = join(local, 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe')
-  if (existsSync(links)) return links
+  if (pathExists(links)) return links
   const packages = join(local, 'Microsoft', 'WinGet', 'Packages')
   try {
-    for (const pkg of readdirSync(packages).filter((d) => /ffmpeg/i.test(d))) {
-      for (const build of readdirSync(join(packages, pkg))) {
+    for (const pkg of listDirSync(packages).filter((d) => /ffmpeg/i.test(d))) {
+      for (const build of listDirSync(join(packages, pkg))) {
         const exe = join(packages, pkg, build, 'bin', 'ffmpeg.exe')
-        if (existsSync(exe)) return exe
+        if (pathExists(exe)) return exe
       }
     }
   } catch {

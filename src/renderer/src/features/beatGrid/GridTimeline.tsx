@@ -12,7 +12,7 @@ import { Box, Button, Flex, Grid, HStack, IconButton, Stack, Text } from '@chakr
 import { ZoomIn, ZoomOut } from 'lucide-react'
 import { STEM_LABEL, type BeatGrid, type StemName } from '@shared/types'
 import { barBeatAt, beatSeconds, beatsPerBar, mod } from '@shared/beatGrid'
-import type { LoopRegion, StemMix } from '@renderer/hooks/useStemPlayer'
+import type { LoopRegion, StemMix } from '@renderer/audio/stemPlayerTypes'
 import { drawWaveform, type WavePeaks } from '@renderer/audio/waveform'
 import { dawButton } from './styles'
 import { formatPrecise } from './format'

@@ -40,12 +40,18 @@ src/
 ├── shared/                   ใช้ร่วมกันทั้ง 3 process
 │   ├── types.ts              Band, Member, Song, Setlist, ค่าคงที่และป้ายภาษาไทย
 │   ├── ipc.ts                SetlisticApi = สัญญา IPC ทั้งหมด (type-safe)
+│   ├── validators.ts         zod schema ของข้อมูลที่ส่งผ่าน IPC ทั้งหมด
 │   ├── lineSummary.ts        สร้างข้อความสรุปสำหรับ LINE
 │   ├── youtube.ts            แยก video id + สร้าง playlist
 │   └── format.ts             แปลงเวลา 4:05 <-> วินาที
 ├── main/                     Electron main process
 │   ├── index.ts              สร้างหน้าต่าง, เปิดฐานข้อมูล, ตั้งค่าความปลอดภัย
-│   ├── ipc.ts                ตรวจข้อมูลจาก renderer ด้วย zod แล้วเรียก repository
+│   ├── ipc/                  handler แบบบาง: ตรวจด้วย shared/validators → เรียก service/repository
+│   │   ├── index.ts          createHandlers + registerIpc
+│   │   └── band / song / setlist / stems / system .ipc.ts
+│   ├── services/
+│   │   ├── stemService.ts    แยก stems (yt-dlp + ffmpeg + demucs) + stems:// protocol
+│   │   └── fileService.ts    ฟังก์ชันอ่าน/เขียนไฟล์ทั่วไป
 │   └── db/
 │       ├── connection.ts     เปิด SQLite (WAL, foreign_keys = ON)
 │       ├── migrations.ts     schema แบบมีเวอร์ชัน (PRAGMA user_version)
@@ -55,10 +61,18 @@ src/
 ├── preload/index.ts          สร้าง window.setlistic จาก SetlisticApi
 └── renderer/src/             React UI (ไม่มีสิทธิ์เข้าถึง Node)
     ├── App.tsx               เลือกวง + แท็บ เซ็ตลิสต์ / เพลง / วง & สมาชิก
-    ├── components/           SetlistsPage, SetlistItems, StageMode, SongLibrary, SongForm,
-    │                         InstrumentNotes, BandPage, ui, links, toast
+    ├── features/             โค้ดแยกตามโดเมน แต่ละโฟลเดอร์เปิดให้ใช้ผ่าน index.ts เท่านั้น
+    │   ├── band/             BandPage
+    │   ├── setlists/         SetlistsPage, SetlistItems
+    │   ├── songs/            SongLibrary, SongForm, SongMedia, KeyChords, InstrumentNotes, useChordViewer
+    │   ├── stems/            Stems, SongStemsMixer, useStemPlayer
+    │   ├── beatGrid/         BeatGridModal, GridTimeline, controls
+    │   └── stageMode/        StageMode
+    ├── components/           UI ที่ใช้ร่วมกัน: ui, shell, toast, links, ThemeMenu
     ├── hooks/useAsync.ts
-    └── lib/theme.ts
+    ├── audio/                metronome, waveform, stemPlayerTypes (Web Audio ล้วน ไม่มี React)
+    └── theme/                palette, system (Chakra), settings (ธีม/สี) — import จาก `@renderer/theme`
+resources/python/stems/separate.py   สคริปต์ demucs ที่ stemService เรียก
 ```
 
 ## Database schema (v2)
@@ -87,7 +101,7 @@ bands ─┬─< members
 ## IPC: เพิ่ม method ใหม่
 
 1. เพิ่ม signature ใน `SetlisticApi` และชื่อใน `API_METHODS` (`src/shared/ipc.ts`)
-2. TypeScript จะ error ที่ `createHandlers` ใน `src/main/ipc.ts` จนกว่าจะเขียน handler พร้อม zod validation
+2. เพิ่ม zod schema ใน `src/shared/validators.ts` แล้วเขียน handler ใน `src/main/ipc/<ns>.ipc.ts` (TypeScript จะ error จนกว่าจะเขียนเสร็จ)
 3. preload สร้างฟังก์ชันให้อัตโนมัติ renderer เรียกได้ทันทีผ่าน `window.setlistic.<ns>.<method>()`
 
 ## ความปลอดภัย

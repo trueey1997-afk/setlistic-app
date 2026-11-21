@@ -36,13 +36,8 @@ import {
 import { formatClock } from '@shared/format'
 import { transposeKey } from '@shared/music'
 import { defaultGrid } from '@shared/beatGrid'
-import {
-  useStemPlayer,
-  DEFAULT_MASTER_VOLUME,
-  PEAK_COUNT,
-  type LoopRegion
-} from '@renderer/hooks/useStemPlayer'
-import { BeatGridModal } from './beatGrid/BeatGridModal'
+import { useStemPlayer, DEFAULT_MASTER_VOLUME, PEAK_COUNT, type LoopRegion } from './useStemPlayer'
+import { BeatGridModal } from '@renderer/features/beatGrid'
 
 /** What the mixer needs to know about the song. */
 export interface SongStemsData {

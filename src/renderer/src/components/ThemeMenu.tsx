@@ -1,14 +1,16 @@
 import { Box, Menu, Portal, Text } from '@chakra-ui/react'
 import { Moon, Palette, Sun, Theater } from 'lucide-react'
-import { setAccent, setTheme, useThemeSettings } from '@renderer/lib/theme'
 import {
   ACCENTS,
   ACCENT_LABEL,
   THEMES,
   THEME_LABEL,
+  setAccent,
+  setTheme,
+  useThemeSettings,
   type AccentName,
   type ThemeName
-} from '@renderer/theme/palette'
+} from '@renderer/theme'
 import { PanelAction } from './ui'
 
 const THEME_ICON = { dark: Moon, light: Sun, stage: Theater }

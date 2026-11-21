@@ -7,7 +7,7 @@ import { createBandRepository } from './db/bandRepository'
 import { createSongRepository } from './db/songRepository'
 import { createSetlistRepository } from './db/setlistRepository'
 import { createHandlers, registerIpc } from './ipc'
-import { createStemsService, registerStemsScheme, type StemsService } from './stems'
+import { createStemsService, registerStemsScheme, type StemsService } from './services/stemService'
 
 let db: Db | undefined
 let stems: StemsService | undefined

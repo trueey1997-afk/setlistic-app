@@ -14,7 +14,7 @@ import {
 /**
  * Chakra UI theme for Setlistic: dark-first, built to be read at a glance on a dim stage.
  *
- * Themes are classes on <html> (set by lib/theme.ts):
+ * Themes are classes on <html> (set by theme/settings.ts):
  *   light → `light`   dark (default) → `dark`   stage → `dark stage`
  * The accent is `data-accent` on <html> (left off in stage, whose accent is fixed red).
  *

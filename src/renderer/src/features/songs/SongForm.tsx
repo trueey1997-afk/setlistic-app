@@ -11,7 +11,7 @@ import {
 } from '@shared/types'
 import { formatClock, parseClock } from '@shared/format'
 import { KeyChords } from './KeyChords'
-import { Dialog, Field } from './ui'
+import { Dialog, Field } from '@renderer/components/ui'
 
 export function SongFormDialog({
   bandId,

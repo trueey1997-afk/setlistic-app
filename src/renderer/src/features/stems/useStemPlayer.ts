@@ -1,14 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { STEM_NAMES, type BeatGrid, type StemName } from '@shared/types'
+import type { LoopRegion, StemMix, StemPlayer } from '@renderer/audio/stemPlayerTypes'
 import { defaultGrid } from '@shared/beatGrid'
 import { Metronome } from '@renderer/audio/metronome'
 
-export interface StemMix {
-  /** Linear gain: 0 = silent, 1 = as recorded (0 dB), up to 2 (+6 dB) */
-  volume: number
-  muted: boolean
-  solo: boolean
-}
+export type { LoopRegion, StemMix, StemPlayer }
 
 const DEFAULT_MIX = Object.fromEntries(
   STEM_NAMES.map((n) => [n, { volume: 1, muted: false, solo: false }])
@@ -16,12 +12,6 @@ const DEFAULT_MIX = Object.fromEntries(
 
 /** Master volume a new mixer starts at (0–1). */
 export const DEFAULT_MASTER_VOLUME = 0.8
-
-/** A–B loop region, in seconds (a < b). */
-export interface LoopRegion {
-  a: number
-  b: number
-}
 
 /** Number of bars in `peaks` (the waveform overview). */
 export const PEAK_COUNT = 160
@@ -41,35 +31,6 @@ function computePeaks(buffers: AudioBuffer[], duration: number): number[] {
   }
   const max = Math.max(...peaks) || 1
   return peaks.map((p) => p / max)
-}
-
-export interface StemPlayer {
-  status: 'idle' | 'loading' | 'ready' | 'error'
-  error: string | null
-  loadedCount: number
-  playing: boolean
-  position: number
-  duration: number
-  mix: Record<StemName, StemMix>
-  /** 0–1, applied after the per-stem mix */
-  masterVolume: number
-  /** Waveform overview (PEAK_COUNT values, 0–1) once loaded; empty before */
-  peaks: number[]
-  loop: LoopRegion | null
-  play: () => Promise<void>
-  pause: () => void
-  seek: (seconds: number) => void
-  setMix: (name: StemName, patch: Partial<StemMix>) => void
-  setMasterVolume: (volume: number) => void
-  setLoop: (loop: LoopRegion | null) => void
-  /** Decodes the stems without playing (play() does this too) */
-  load: () => Promise<boolean>
-  /** A decoded stem, once loaded (for detailed waveforms) */
-  getBuffer: (name: StemName) => AudioBuffer | null
-  metronomeOn: boolean
-  setMetronomeOn: (on: boolean) => void
-  /** Tempo map the metronome and count-in follow; applies at once, even mid-playback */
-  setGrid: (grid: BeatGrid) => void
 }
 
 /**

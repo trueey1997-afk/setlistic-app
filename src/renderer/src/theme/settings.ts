@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { ACCENTS, THEMES, type AccentName, type ThemeName } from '@renderer/theme/palette'
+import { ACCENTS, THEMES, type AccentName, type ThemeName } from './palette'
 
 export type { AccentName, ThemeName }
 

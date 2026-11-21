@@ -24,7 +24,7 @@ import {
   type TimeSignature
 } from '@shared/types'
 import { barBeatAt, MIN_OFFSET_MS, sameGrid } from '@shared/beatGrid'
-import type { StemPlayer } from '@renderer/hooks/useStemPlayer'
+import type { StemPlayer } from '@renderer/audio/stemPlayerTypes'
 import { buildPeaks, findOnset } from '@renderer/audio/waveform'
 import { GridTimeline, type GridTimelineHandle } from './GridTimeline'
 import {

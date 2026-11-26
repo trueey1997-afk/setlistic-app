@@ -1,17 +1,17 @@
 /**
  * The one app shell every screen uses: Sidebar | Main | Inspector.
  *
- * - Sidebar: 240–320px, drag its right edge to resize. Ctrl+B folds it to a 56px icon rail
- *   and back. Windows under 1024px (`lg`) start folded.
+ * - Sidebar: 240–320px, drag its right edge to resize. Ctrl+B or the round button on its right
+ *   border folds it to a 56px icon rail and back. Windows under 1024px (`lg`) start folded.
  * - Inspector: 280–360px, drag its left edge to resize. Docked beside Main from 1280px (`xl`);
- *   narrower windows show it as a drawer over the right edge (Esc closes). Ctrl+I or ✕ hides it.
+ *   narrower windows show it as a drawer over the right edge (Esc or its hide button closes). Ctrl+I hides it.
  * - Ctrl+K expands the sidebar if needed and asks the screen to focus its search field.
  *
  * Widths and the folded/hidden states are remembered in localStorage.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Box, Flex, Stack, chakra, useBreakpointValue, type FlexProps } from '@chakra-ui/react'
-import { PanelLeftClose, PanelLeftOpen, PanelRightOpen, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { Panel, PanelAction, PanelFooter, PanelHeader, Tip, selectedBar } from './ui'
 
 const SIDEBAR_KEY = 'setlistic-sidebar' // 'open' | 'closed' (closed = rail)
@@ -303,8 +303,16 @@ export function ShellSidebar({
   const { sidebarRail, sidebarWidth, setSidebarWidth } = useShell()
   if (sidebarRail) {
     return (
-      <Panel as="aside" aria-label={label} w="pane.rail" flexShrink={0} borderRightWidth="1px">
+      <Panel
+        as="aside"
+        aria-label={label}
+        position="relative"
+        w="pane.rail"
+        flexShrink={0}
+        borderRightWidth="1px"
+      >
         {rail ?? <ShellRail>{null}</ShellRail>}
+        <SidebarEdgeToggle />
       </Panel>
     )
   }
@@ -322,23 +330,56 @@ export function ShellSidebar({
     >
       {children}
       <ResizeHandle edge="right" label="ปรับความกว้างรายการ" onResize={setSidebarWidth} />
+      <SidebarEdgeToggle />
     </Panel>
   )
 }
 
-/** Fold-to-rail button; goes last in the sidebar's PanelHeader actions. */
-export function SidebarCollapse(): React.JSX.Element {
-  const { toggleSidebar } = useShell()
+/**
+ * Small round fold/unfold button straddling the sidebar's right border, level with the header.
+ * Points left (<) to fold to the rail, right (>) to expand. Sits above the resize handle.
+ */
+function SidebarEdgeToggle(): React.JSX.Element {
+  const { sidebarRail, toggleSidebar } = useShell()
+  const label = sidebarRail ? 'ขยายรายการ' : 'ย่อรายการ'
   return (
-    <PanelAction label="ย่อรายการ" shortcut="Ctrl+B" aria-expanded onClick={toggleSidebar}>
-      <PanelLeftClose />
-    </PanelAction>
+    <Tip label={label} shortcut="Ctrl+B">
+      <chakra.button
+        type="button"
+        aria-label={label}
+        aria-keyshortcuts="Ctrl+B"
+        aria-expanded={!sidebarRail}
+        position="absolute"
+        top="calc({sizes.panel.headerH} / 2)"
+        right="0"
+        transform="translate(50%, -50%)"
+        zIndex="2"
+        display="flex"
+        alignItems="center"
+        justifyContent="center"
+        boxSize="6"
+        rounded="full"
+        borderWidth="1px"
+        bg="bg.panel"
+        color="fg.muted"
+        shadow="xs"
+        cursor="pointer"
+        transition="colors"
+        transitionDuration="fast"
+        _hover={{ bg: 'bg.muted', color: 'fg', borderColor: 'border.emphasized' }}
+        _focusVisible={{ outline: '2px solid', outlineColor: 'accent.focusRing' }}
+        _icon={{ boxSize: '3.5' }}
+        onClick={toggleSidebar}
+      >
+        {sidebarRail ? <ChevronRight /> : <ChevronLeft />}
+      </chakra.button>
+    </Tip>
   )
 }
 
 /**
  * Brings the inspector back; goes last in Main's PanelHeader actions. Only shows while the
- * inspector is closed (when open, its own ✕ closes it).
+ * inspector is closed (Ctrl+I, or Esc for the drawer, hides it).
  */
 export function InspectorToggle(): React.JSX.Element | null {
   const { inspectorVisible, toggleInspector } = useShell()
@@ -355,16 +396,14 @@ export function InspectorToggle(): React.JSX.Element | null {
   )
 }
 
-/** Folded sidebar: expand button on top, one square item per row, footer for alignment. */
+/**
+ * Folded sidebar: one square item per row; empty header and footer keep the rows aligned with
+ * the other panes (the expand button sits on the right border).
+ */
 export function ShellRail({ children }: { children: React.ReactNode }): React.JSX.Element {
-  const { toggleSidebar } = useShell()
   return (
     <>
-      <PanelHeader px="0" justifyContent="center">
-        <PanelAction label="ขยายรายการ" shortcut="Ctrl+B" onClick={toggleSidebar}>
-          <PanelLeftOpen />
-        </PanelAction>
-      </PanelHeader>
+      <PanelHeader px="0" />
       <Stack as="ul" flex="1" minH="0" overflowY="auto" gap="0">
         {children}
       </Stack>
@@ -414,8 +453,9 @@ export function ShellMain(props: FlexProps): React.JSX.Element {
 }
 
 /**
- * Right detail pane. Renders its own PanelHeader (title, actions, ✕) so every screen gets the
- * same close button; pass the body and footer as children.
+ * Right detail pane. Renders its own PanelHeader (title, actions); pass the body and footer as
+ * children. Docked, it has no close button (Ctrl+I hides it); as a drawer on narrow windows
+ * it gets a hide button in the header (or Esc).
  */
 export function ShellInspector({
   label,
@@ -458,13 +498,11 @@ export function ShellInspector({
         actions={
           <>
             {actions}
-            <PanelAction
-              label="ปิดรายละเอียด"
-              shortcut={wide ? 'Ctrl+I' : 'Esc'}
-              onClick={hideInspector}
-            >
-              <X />
-            </PanelAction>
+            {!wide && (
+              <PanelAction label="ซ่อนรายละเอียด" shortcut="Esc" onClick={hideInspector}>
+                <PanelRightClose />
+              </PanelAction>
+            )}
           </>
         }
       />

@@ -13,6 +13,7 @@ import {
   TIME_SIGNATURES
 } from './types'
 import { BPM_RANGE, MIN_OFFSET_MS } from './beatGrid'
+import { getYouTubeId } from './youtube'
 
 // ── Building blocks ──
 
@@ -114,4 +115,17 @@ export const beatGridSchema = z.object({
 
 export const copyTextSchema = textSchema(100_000)
 /** Only https pages may be opened in the system browser. */
+/** A YouTube video link (watch, youtu.be, shorts, embed, live); parses to the video id. */
+export const youtubeLinkSchema = z
+  .string()
+  .max(2_000)
+  .transform((url, ctx) => {
+    const id = getYouTubeId(url.trim())
+    if (!id) {
+      ctx.addIssue({ code: 'custom', message: 'ลิงก์ YouTube ไม่ถูกต้อง' })
+      return z.NEVER
+    }
+    return id
+  })
+
 export const externalUrlSchema = z.url({ protocol: /^https$/ })

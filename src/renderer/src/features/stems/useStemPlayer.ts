@@ -2,12 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { STEM_NAMES, type BeatGrid, type StemName } from '@shared/types'
 import type { LoopRegion, StemMix, StemPlayer } from '@renderer/audio/stemPlayerTypes'
 import { defaultGrid } from '@shared/beatGrid'
-import { Metronome } from '@renderer/audio/metronome'
+import {
+  DEFAULT_METRONOME_VOLUME,
+  METRONOME_SOUNDS,
+  Metronome,
+  type MetronomeSound
+} from '@renderer/audio/metronome'
 
 export type { LoopRegion, StemMix, StemPlayer }
 
 const DEFAULT_MIX = Object.fromEntries(
-  STEM_NAMES.map((n) => [n, { volume: 1, muted: false, solo: false }])
+  STEM_NAMES.map((n) => [n, { volume: 1, pan: 0, muted: false, solo: false }])
 ) as Record<StemName, StemMix>
 
 /** Master volume a new mixer starts at (0–1). */
@@ -35,7 +40,8 @@ function computePeaks(buffers: AudioBuffer[], duration: number): number[] {
 
 /**
  * Plays several stems in perfect sync with Web Audio: every stem is decoded into memory and
- * started on the same AudioContext clock, each through its own gain (volume / mute / solo),
+ * started on the same AudioContext clock, each through its own gain (volume / mute / solo) and
+ * stereo panner,
  * then all through one master gain. Stems load on the first play. Remount (change `key`)
  * when the stem files change. With a loop region set, playback that reaches B jumps back to A.
  *
@@ -43,6 +49,36 @@ function computePeaks(buffers: AudioBuffer[], duration: number): number[] {
  * following the beat grid passed to setGrid; with the grid's count-in on, play() clicks one
  * bar before the stems come in.
  */
+const METRONOME_VOLUME_KEY = 'setlistic-metronome-volume'
+const METRONOME_SOUND_KEY = 'setlistic-metronome-sound'
+
+function readMetronomeVolume(): number {
+  try {
+    const raw = localStorage.getItem(METRONOME_VOLUME_KEY)
+    const n = raw === null ? NaN : Number(raw)
+    return n >= 0 && n <= 1 ? n : DEFAULT_METRONOME_VOLUME
+  } catch {
+    return DEFAULT_METRONOME_VOLUME
+  }
+}
+
+function readMetronomeSound(): MetronomeSound {
+  try {
+    const raw = localStorage.getItem(METRONOME_SOUND_KEY)
+    return METRONOME_SOUNDS.find((s) => s === raw) ?? 'click'
+  } catch {
+    return 'click'
+  }
+}
+
+function remember(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // Still applies for this session
+  }
+}
+
 export function useStemPlayer(stems: { name: StemName; url: string }[]): StemPlayer {
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [error, setError] = useState<string | null>(null)
@@ -58,13 +94,19 @@ export function useStemPlayer(stems: { name: StemName; url: string }[]): StemPla
   const loopRef = useRef<LoopRegion | null>(null)
   const [metronomeOn, setMetronomeOnState] = useState(false)
   const metronomeOnRef = useRef(false)
+  const [metronomeVolume, setMetronomeVolumeState] = useState(readMetronomeVolume)
+  const [metronomeSound, setMetronomeSoundState] = useState(readMetronomeSound)
+  /** Seed a metronome created later (on first load) with the current settings */
+  const metronomeSettingsRef = useRef({ volume: metronomeVolume, sound: metronomeSound })
   const gridRef = useRef<BeatGrid>(defaultGrid(null))
   const metronomeRef = useRef<Metronome | null>(null)
   const durationRef = useRef(0)
 
   const ctxRef = useRef<AudioContext | null>(null)
   const masterRef = useRef<GainNode | null>(null)
-  const buffersRef = useRef<{ name: StemName; buffer: AudioBuffer; gain: GainNode }[]>([])
+  const buffersRef = useRef<
+    { name: StemName; buffer: AudioBuffer; gain: GainNode; panner: StereoPannerNode }[]
+  >([])
   const sourcesRef = useRef<AudioBufferSourceNode[]>([])
   /** Context time when playback started, and the song position it started from. */
   const clockRef = useRef({ startedAt: 0, offset: 0 })
@@ -118,6 +160,8 @@ export function useStemPlayer(stems: { name: StemName; url: string }[]): StemPla
             gridRef.current
           )
           metronome.setEnabled(metronomeOnRef.current)
+          metronome.setVolume(metronomeSettingsRef.current.volume)
+          metronome.setSound(metronomeSettingsRef.current.sound)
           metronomeRef.current = metronome
         }
         const loaded = await Promise.all(
@@ -126,9 +170,12 @@ export function useStemPlayer(stems: { name: StemName; url: string }[]): StemPla
             if (!res.ok) throw new Error(`โหลด ${name} ไม่ได้`)
             const buffer = await ctx.decodeAudioData(await res.arrayBuffer())
             setLoadedCount((n) => n + 1)
+            // source → gain (volume / mute / solo) → panner → master
             const gain = ctx.createGain()
-            gain.connect(master)
-            return { name, buffer, gain }
+            const panner = ctx.createStereoPanner()
+            gain.connect(panner)
+            panner.connect(master)
+            return { name, buffer, gain, panner }
           })
         )
         buffersRef.current = loaded
@@ -202,6 +249,11 @@ export function useStemPlayer(stems: { name: StemName; url: string }[]): StemPla
     setMixState((m) => ({ ...m, [name]: { ...m[name], ...patch } }))
   }, [])
 
+  const resetMix = useCallback(() => {
+    setMixState(DEFAULT_MIX)
+    setMasterVolume(DEFAULT_MASTER_VOLUME)
+  }, [])
+
   const setLoop = useCallback((next: LoopRegion | null) => {
     loopRef.current = next
     setLoopState(next)
@@ -218,19 +270,35 @@ export function useStemPlayer(stems: { name: StemName; url: string }[]): StemPla
     metronomeRef.current?.setEnabled(on)
   }, [])
 
+  const setMetronomeVolume = useCallback((volume: number) => {
+    const v = Math.max(0, Math.min(1, volume))
+    metronomeSettingsRef.current.volume = v
+    setMetronomeVolumeState(v)
+    metronomeRef.current?.setVolume(v)
+    remember(METRONOME_VOLUME_KEY, String(v))
+  }, [])
+
+  const setMetronomeSound = useCallback((sound: MetronomeSound) => {
+    metronomeSettingsRef.current.sound = sound
+    setMetronomeSoundState(sound)
+    metronomeRef.current?.setSound(sound)
+    remember(METRONOME_SOUND_KEY, sound)
+  }, [])
+
   const setGrid = useCallback((grid: BeatGrid) => {
     gridRef.current = grid
     metronomeRef.current?.setGrid(grid)
   }, [])
 
-  // Apply volume / mute / solo to the gains
+  // Apply volume / mute / solo to the gains, and pan to the panners
   useEffect(() => {
     const anySolo = STEM_NAMES.some((n) => mix[n].solo)
-    const ctx = ctxRef.current
-    for (const { name, gain } of buffersRef.current) {
+    const now = ctxRef.current?.currentTime ?? 0
+    for (const { name, gain, panner } of buffersRef.current) {
       const m = mix[name]
       const audible = anySolo ? m.solo : !m.muted
-      gain.gain.setTargetAtTime(audible ? m.volume : 0, ctx?.currentTime ?? 0, 0.015)
+      gain.gain.setTargetAtTime(audible ? m.volume : 0, now, 0.015)
+      panner.pan.setTargetAtTime(Math.max(-1, Math.min(1, m.pan)), now, 0.015)
     }
   }, [mix, status])
 
@@ -298,11 +366,16 @@ export function useStemPlayer(stems: { name: StemName; url: string }[]): StemPla
     seek,
     setMix,
     setMasterVolume,
+    resetMix,
     setLoop,
     load,
     getBuffer,
     metronomeOn,
     setMetronomeOn,
+    metronomeVolume,
+    setMetronomeVolume,
+    metronomeSound,
+    setMetronomeSound,
     setGrid
   }
 }

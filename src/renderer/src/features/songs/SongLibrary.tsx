@@ -60,7 +60,6 @@ import {
   ShellMain,
   ShellRail,
   ShellSidebar,
-  SidebarCollapse,
   useShell
 } from '@renderer/components/shell'
 import { useRun } from '@renderer/components/toast'
@@ -159,17 +158,14 @@ export function SongLibrary({ bandId }: { bandId: number }): React.JSX.Element {
         <PanelHeader
           title="เพลง"
           actions={
-            <>
-              <Button
-                colorPalette="accent"
-                onClick={() => setEditing('new')}
-                aria-keyshortcuts="Control+N"
-                title="Ctrl+N"
-              >
-                <Plus /> เพิ่มเพลง
-              </Button>
-              <SidebarCollapse />
-            </>
+            <Button
+              colorPalette="accent"
+              onClick={() => setEditing('new')}
+              aria-keyshortcuts="Control+N"
+              title="Ctrl+N"
+            >
+              <Plus /> เพิ่มเพลง
+            </Button>
           }
         />
         <PanelToolbar>

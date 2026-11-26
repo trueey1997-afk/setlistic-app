@@ -50,3 +50,51 @@ export function buildYouTubePlaylist(
     truncated: ids.length > used.length
   }
 }
+
+/** What a YouTube link tells us about the song (fetched by the main process). */
+export interface YouTubeInfo {
+  videoId: string
+  /** The clip's title as uploaded */
+  title: string
+  /** Channel name */
+  channel: string | null
+  /** Seconds; null when YouTube didn't say (live streams, or only the oEmbed fallback worked) */
+  durationSec: number | null
+}
+
+/** Bracketed bits of a clip title that aren't part of the song name. */
+const NOISE =
+  /\s*[([【「]([^)\]】」]*?(official|mv|m\/v|music video|audio|lyrics?|visuali[sz]er|video|เนื้อเพลง|คาราโอเกะ|karaoke|hd|4k|live|teaser)[^)\]】」]*)[)\]】」]/gi
+
+/** "Artist - Topic" / "ArtistVEVO" / "Artist Official" → "Artist" */
+function cleanChannel(channel: string): string {
+  return channel
+    .replace(/\s*-\s*Topic$/i, '')
+    .replace(/VEVO$/i, '')
+    .replace(/\s+official$/i, '')
+    .trim()
+}
+
+/** Same name, ignoring case, spaces and punctuation ("LuisFonsi" = "Luis Fonsi") */
+const same = (a: string, b: string): boolean => {
+  const norm = (s: string): string => s.replace(/[\s\p{P}]/gu, '')
+  return norm(a).localeCompare(norm(b), undefined, { sensitivity: 'base' }) === 0
+}
+
+/**
+ * Best guess at the song title and artist from a clip: drops "(Official MV)"-style tags, and
+ * when the title reads "A - B" with one side matching the channel, splits it there.
+ * The artist is only guessed when something backs it up (that match, or a "- Topic" channel).
+ */
+export function suggestSongFields(info: YouTubeInfo): { title: string; artist: string | null } {
+  const title = info.title.replace(NOISE, '').replace(/\s+/g, ' ').trim() || info.title.trim()
+  const channel = info.channel ? cleanChannel(info.channel) : ''
+  const parts = title.split(/\s+[-–—|]\s+/)
+  if (parts.length === 2 && channel) {
+    const [a, b] = parts.map((p) => p.trim())
+    if (same(a, channel)) return { title: b, artist: a }
+    if (same(b, channel)) return { title: a, artist: b }
+  }
+  const topic = !!info.channel && /\s-\s*Topic$/i.test(info.channel)
+  return { title, artist: topic ? channel : null }
+}

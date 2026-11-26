@@ -15,14 +15,69 @@ export interface TransportClock {
 const LOOKAHEAD = 0.12
 /** How often the JS timer tops the booking up. Jitter here never reaches the audio. */
 const TICK_MS = 25
-const CLICK_LENGTH = 0.045
-const DOWNBEAT_HZ = 1760 // A6
-const BEAT_HZ = 1175 // D6
-const DEFAULT_VOLUME = 0.7
+/** Click sounds the player can pick. */
+export const METRONOME_SOUNDS = ['click', 'wood', 'beep', 'cowbell'] as const
+export type MetronomeSound = (typeof METRONOME_SOUNDS)[number]
+
+/** Default click level, 0–1 */
+export const DEFAULT_METRONOME_VOLUME = 0.7
+
+/**
+ * One synthesized voice per sound. Every partial shares one envelope; `filter` (if any) is a
+ * band-pass in front of it. Downbeats play `downbeatRatio` higher and at full level.
+ */
+interface Voice {
+  type: OscillatorType
+  /** Partials in Hz for a normal beat */
+  hz: number[]
+  downbeatRatio: number
+  /** Seconds from attack to silence */
+  length: number
+  /** Peak level of a normal beat (downbeat is 1) */
+  beatLevel: number
+  filter?: { hz: number; q: number }
+  /** Pitch drop over the note, as a ratio of the start (wood's "tok") */
+  drop?: number
+}
+
+const VOICES: Record<MetronomeSound, Voice> = {
+  // Bright sine ping: A6 on the downbeat, D6 on the others
+  click: { type: 'sine', hz: [1175], downbeatRatio: 1760 / 1175, length: 0.045, beatLevel: 0.55 },
+  // Short hollow knock with a quick pitch drop, like a wood block
+  wood: {
+    type: 'triangle',
+    hz: [900],
+    downbeatRatio: 1.35,
+    length: 0.06,
+    beatLevel: 0.6,
+    filter: { hz: 1100, q: 4 },
+    drop: 0.82
+  },
+  // Plain electronic beep, softened square
+  beep: {
+    type: 'square',
+    hz: [880],
+    downbeatRatio: 1.5,
+    length: 0.08,
+    beatLevel: 0.5,
+    filter: { hz: 1400, q: 1 }
+  },
+  // Two detuned squares through a band-pass: the classic drum-machine cowbell
+  cowbell: {
+    type: 'square',
+    hz: [540, 800],
+    downbeatRatio: 1.12,
+    length: 0.25,
+    beatLevel: 0.6,
+    filter: { hz: 800, q: 3 }
+  }
+}
 
 interface Booked {
-  node: OscillatorNode
+  nodes: OscillatorNode[]
   at: number
+  /** Context time the sound has fully died away */
+  end: number
   countIn: boolean
 }
 
@@ -38,6 +93,7 @@ export class Metronome {
   private readonly out: GainNode
   private grid: BeatGrid
   private enabled = false
+  private voice: Voice = VOICES.click
   private timer: ReturnType<typeof setInterval> | null = null
   /** Next beat to book (0 = bar 1 beat 1) */
   private nextBeat = 0
@@ -50,7 +106,7 @@ export class Metronome {
   ) {
     this.grid = grid
     this.out = ctx.createGain()
-    this.out.gain.value = DEFAULT_VOLUME
+    this.out.gain.value = DEFAULT_METRONOME_VOLUME
     this.out.connect(ctx.destination)
   }
 
@@ -63,6 +119,16 @@ export class Metronome {
   setEnabled(enabled: boolean): void {
     this.enabled = enabled
     if (this.timer) this.resync()
+  }
+
+  /** Click level, 0–1. Smoothed, so dragging a slider doesn't crackle. */
+  setVolume(volume: number): void {
+    this.out.gain.setTargetAtTime(Math.max(0, Math.min(1, volume)), this.ctx.currentTime, 0.015)
+  }
+
+  /** Clicks booked from now on use the new sound (already booked ones keep theirs). */
+  setSound(sound: MetronomeSound): void {
+    this.voice = VOICES[sound]
   }
 
   /** Transport started (or jumped): click along from the clock's position. Keeps a count-in. */
@@ -113,7 +179,7 @@ export class Metronome {
   /** Books every beat that falls inside the lookahead window. */
   private book(): void {
     const now = this.ctx.currentTime
-    this.booked = this.booked.filter((b) => b.at + CLICK_LENGTH > now)
+    this.booked = this.booked.filter((b) => b.end > now)
     if (!this.enabled) return
     const { startedAt, offset, until } = this.clock()
     const beat = beatSeconds(this.grid)
@@ -132,17 +198,38 @@ export class Metronome {
 
   private click(at: number, downbeat: boolean, countIn: boolean): void {
     const ctx = this.ctx
-    const osc = ctx.createOscillator()
+    const v = this.voice
+    const end = at + v.length
     const env = ctx.createGain()
-    osc.frequency.value = downbeat ? DOWNBEAT_HZ : BEAT_HZ
     env.gain.setValueAtTime(0.0001, at)
-    env.gain.exponentialRampToValueAtTime(downbeat ? 1 : 0.55, at + 0.002)
-    env.gain.exponentialRampToValueAtTime(0.0001, at + CLICK_LENGTH)
-    osc.connect(env).connect(this.out)
-    osc.start(at)
-    osc.stop(at + CLICK_LENGTH + 0.01)
-    osc.onended = () => env.disconnect()
-    this.booked.push({ node: osc, at, countIn })
+    env.gain.exponentialRampToValueAtTime(downbeat ? 1 : v.beatLevel, at + 0.002)
+    env.gain.exponentialRampToValueAtTime(0.0001, end)
+    let input: AudioNode = env
+    if (v.filter) {
+      const bp = ctx.createBiquadFilter()
+      bp.type = 'bandpass'
+      bp.frequency.value = v.filter.hz * (downbeat ? v.downbeatRatio : 1)
+      bp.Q.value = v.filter.q
+      bp.connect(env)
+      input = bp
+    }
+    env.connect(this.out)
+    const nodes = v.hz.map((hz) => {
+      const osc = ctx.createOscillator()
+      const f = hz * (downbeat ? v.downbeatRatio : 1)
+      osc.type = v.type
+      osc.frequency.setValueAtTime(f, at)
+      if (v.drop) osc.frequency.exponentialRampToValueAtTime(f * v.drop, end)
+      osc.connect(input)
+      osc.start(at)
+      osc.stop(end + 0.01)
+      return osc
+    })
+    nodes[0].onended = () => {
+      input.disconnect()
+      env.disconnect()
+    }
+    this.booked.push({ nodes, at, end, countIn })
   }
 
   /** Stops booked clicks that haven't started yet and match `which`. */
@@ -150,10 +237,12 @@ export class Metronome {
     const now = this.ctx.currentTime
     this.booked = this.booked.filter((b) => {
       if (b.at <= now || !which(b)) return true
-      try {
-        b.node.stop(0) // Before its start time, so it never sounds
-      } catch {
-        // Already stopped
+      for (const node of b.nodes) {
+        try {
+          node.stop(0) // Before its start time, so it never sounds
+        } catch {
+          // Already stopped
+        }
       }
       return false
     })

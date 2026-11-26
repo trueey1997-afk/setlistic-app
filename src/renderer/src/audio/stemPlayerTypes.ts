@@ -1,4 +1,5 @@
 import type { BeatGrid, StemName } from '@shared/types'
+import type { MetronomeSound } from './metronome'
 
 /**
  * Shape of the multi-stem player (implemented by features/stems/useStemPlayer). Lives here,
@@ -8,6 +9,8 @@ import type { BeatGrid, StemName } from '@shared/types'
 export interface StemMix {
   /** Linear gain: 0 = silent, 1 = as recorded (0 dB), up to 2 (+6 dB) */
   volume: number
+  /** Stereo position: −1 = hard left, 0 = center, 1 = hard right */
+  pan: number
   muted: boolean
   solo: boolean
 }
@@ -36,6 +39,8 @@ export interface StemPlayer {
   seek: (seconds: number) => void
   setMix: (name: StemName, patch: Partial<StemMix>) => void
   setMasterVolume: (volume: number) => void
+  /** Puts every stem back to 0 dB, center, unmuted and unsoloed, and master to its default */
+  resetMix: () => void
   setLoop: (loop: LoopRegion | null) => void
   /** Decodes the stems without playing (play() does this too) */
   load: () => Promise<boolean>
@@ -43,6 +48,12 @@ export interface StemPlayer {
   getBuffer: (name: StemName) => AudioBuffer | null
   metronomeOn: boolean
   setMetronomeOn: (on: boolean) => void
+  /** Click level, 0–1 (remembered between sessions) */
+  metronomeVolume: number
+  setMetronomeVolume: (volume: number) => void
+  /** Click sound (remembered between sessions) */
+  metronomeSound: MetronomeSound
+  setMetronomeSound: (sound: MetronomeSound) => void
   /** Tempo map the metronome and count-in follow; applies at once, even mid-playback */
   setGrid: (grid: BeatGrid) => void
 }

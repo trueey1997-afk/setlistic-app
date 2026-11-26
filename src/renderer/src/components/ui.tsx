@@ -298,18 +298,28 @@ export function FoldSection({
 
 /* ───────────────────────────── Forms & overlays ───────────────────────────── */
 
-/** Label above a form control. Pass layout props (e.g. `gridColumn`) straight to Field.Root. */
+/**
+ * Label above a form control. Pass layout props (e.g. `gridColumn`) straight to Field.Root.
+ * `required` marks the label with * (and makes the control required); `helperText` goes below.
+ */
 export function Field({
   label,
+  helperText,
   children,
   ...props
-}: FieldRootProps & { label: string }): React.JSX.Element {
+}: FieldRootProps & { label: string; helperText?: React.ReactNode }): React.JSX.Element {
   return (
     <ChakraField.Root gap="2" {...props}>
       <ChakraField.Label color="fg.muted" fontWeight="medium">
         {label}
+        <ChakraField.RequiredIndicator />
       </ChakraField.Label>
       {children}
+      {helperText && (
+        <ChakraField.HelperText fontSize="xs" color="fg.muted">
+          {helperText}
+        </ChakraField.HelperText>
+      )}
     </ChakraField.Root>
   )
 }

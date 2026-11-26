@@ -14,12 +14,10 @@ import {
 } from '@chakra-ui/react'
 import {
   Grid3x3,
-  Metronome,
-  Minus,
   Pause,
   Play,
-  Plus,
   Repeat,
+  RotateCcw,
   SkipBack,
   Volume,
   Volume1,
@@ -34,10 +32,13 @@ import {
   type StemName
 } from '@shared/types'
 import { formatClock } from '@shared/format'
-import { transposeKey } from '@shared/music'
 import { defaultGrid } from '@shared/beatGrid'
 import { useStemPlayer, DEFAULT_MASTER_VOLUME, PEAK_COUNT, type LoopRegion } from './useStemPlayer'
 import { BeatGridModal } from '@renderer/features/beatGrid'
+import { MetronomeControl } from './MetronomeControl'
+import { KeyControl } from './KeyControl'
+import { PanKnob } from './PanKnob'
+import { formatPan } from './pan'
 
 /** What the mixer needs to know about the song. */
 export interface SongStemsData {
@@ -112,8 +113,6 @@ function formatDb(gain: number): string {
 const formatMark = (db: number): string =>
   db === -Infinity ? `${MINUS}∞` : db > 0 ? `+${db}` : db < 0 ? `${MINUS}${-db}` : '0'
 
-const formatSemitones = (n: number): string => (n < 0 ? `${MINUS}${-n}` : `+${n}`)
-
 /** Mixer cards per row: 2 when very narrow, 3 in the inspector, 6 when there's room. */
 const GRID_COLUMNS = {
   '@container (min-width: 20rem)': { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' },
@@ -169,6 +168,26 @@ export function SongStemsMixer({
   const duration = player.duration || songData.duration || 0
   const anySolo = STEM_NAMES.some((n) => player.mix[n].solo)
   const { setLoop } = player
+  /** Anything in the mixer moved away from its default (enables the reset button) */
+  const mixChanged =
+    player.masterVolume !== DEFAULT_MASTER_VOLUME ||
+    STEM_NAMES.some((n) => {
+      const m = player.mix[n]
+      return m.volume !== 1 || m.pan !== 0 || m.muted || m.solo
+    })
+
+  const resetButton = (
+    <Button
+      size={compact ? '2xs' : undefined}
+      variant="outline"
+      flexShrink={0}
+      disabled={!mixChanged}
+      title="รีเซ็ตมิกซ์: ระดับเสียง 0 dB, แพนกลาง, ยกเลิก M / S และ Master กลับเป็นค่าเริ่มต้น"
+      onClick={player.resetMix}
+    >
+      <RotateCcw /> รีเซ็ต
+    </Button>
+  )
 
   useEffect(() => {
     setLoop(loopOn && region ? region : null)
@@ -188,7 +207,6 @@ export function SongStemsMixer({
     setLoopOn(!loopOn)
   }
 
-  const toggleMetronome = (): void => setMetronomeOn(!metronomeOn)
   const metronomeTitle =
     `เมโทรนอม ${metronomeOn ? 'เปิด' : 'ปิด'} · ${savedGrid.bpm.toFixed(2)} BPM ${savedGrid.timeSignature}` +
     (songData.grid ? '' : ' (ยังไม่ได้จัดตาราง กด Sync Grid)')
@@ -254,16 +272,27 @@ export function SongStemsMixer({
     </Button>
   )
 
-  const metronomeButton = (
-    <Button
-      variant={metronomeOn ? 'solid' : 'outline'}
-      colorPalette={metronomeOn ? 'metro' : 'gray'}
-      aria-pressed={metronomeOn}
+  const keyControl = (
+    <KeyControl
+      compact={compact}
+      pitch={pitch}
+      onPitch={changePitch}
+      range={PITCH_RANGE}
+      musicalKey={songData.initialKey ?? null}
+    />
+  )
+
+  const metronomeControl = (
+    <MetronomeControl
+      compact={compact}
+      on={metronomeOn}
+      onToggle={setMetronomeOn}
+      volume={player.metronomeVolume}
+      onVolume={player.setMetronomeVolume}
+      sound={player.metronomeSound}
+      onSound={player.setMetronomeSound}
       title={metronomeTitle}
-      onClick={toggleMetronome}
-    >
-      <Metronome /> Metronome
-    </Button>
+    />
   )
 
   const gridButton = onSaveGrid && (
@@ -300,16 +329,12 @@ export function SongStemsMixer({
           position={player.position}
           duration={duration}
           loopOn={loopOn}
-          pitch={pitch}
-          musicalKey={songData.initialKey ?? null}
-          metronomeOn={metronomeOn}
-          metronomeTitle={metronomeTitle}
+          metronome={metronomeControl}
+          keyControl={keyControl}
           onRestart={() => player.seek(region && loopOn ? region.a : 0)}
           onPlayPause={player.playing ? player.pause : player.play}
           onToggleLoop={toggleLoop}
-          onToggleMetronome={toggleMetronome}
           onOpenGrid={onSaveGrid && (() => setGridOpen(true))}
-          onPitch={changePitch}
         />
       ) : (
         <Flex wrap="wrap" align="center" columnGap="6" rowGap="3">
@@ -328,61 +353,13 @@ export function SongStemsMixer({
 
           <HStack gap="3" wrap="wrap">
             {loopButton}
-            {metronomeButton}
+            {metronomeControl}
             {gridButton}
 
-            <HStack gap="1" p="1" rounded="chip" bg="bg.subtle" borderWidth="1px">
-              <Text textStyle="caption" px="2">
-                KEY
-              </Text>
-              <IconButton
-                size="xs"
-                variant="ghost"
-                aria-label="ลดคีย์ครึ่งเสียง"
-                disabled={pitch <= -PITCH_RANGE}
-                onClick={() => changePitch(pitch - 1)}
-              >
-                <Minus />
-              </IconButton>
-              <Button
-                size="xs"
-                variant="ghost"
-                h="auto"
-                minW="16"
-                py="0.5"
-                flexDirection="column"
-                gap="0"
-                aria-label={`เปลี่ยนคีย์ ${formatSemitones(pitch)} ครึ่งเสียง กดเพื่อกลับเป็น 0`}
-                title="กดเพื่อกลับเป็น 0"
-                onClick={() => changePitch(0)}
-              >
-                <Text
-                  as="span"
-                  fontFamily="mono"
-                  fontSize="md"
-                  fontWeight="bold"
-                  color={pitch ? 'accent.fg' : 'fg.default'}
-                >
-                  {formatSemitones(pitch)}
-                </Text>
-                <Text as="span" fontSize="2xs" color="fg.muted" fontWeight="normal">
-                  {songData.initialKey
-                    ? `คีย์ ${transposeKey(songData.initialKey, pitch)}`
-                    : 'semitones'}
-                </Text>
-              </Button>
-              <IconButton
-                size="xs"
-                variant="ghost"
-                aria-label="เพิ่มคีย์ครึ่งเสียง"
-                disabled={pitch >= PITCH_RANGE}
-                onClick={() => changePitch(pitch + 1)}
-              >
-                <Plus />
-              </IconButton>
-            </HStack>
+            {keyControl}
 
             <MasterVolume value={player.masterVolume} onChange={player.setMasterVolume} />
+            {resetButton}
           </HStack>
         </Flex>
       )}
@@ -436,6 +413,14 @@ export function SongStemsMixer({
                   size="2xs"
                   w="6"
                 />
+                <PanKnob
+                  size="6"
+                  label={label}
+                  colorPalette={STEM_COLOR[name]}
+                  pan={m.pan}
+                  onChange={(pan) => player.setMix(name, { pan })}
+                  {...dim}
+                />
                 <Slider.Root
                   flex="1"
                   minW="0"
@@ -446,6 +431,8 @@ export function SongStemsMixer({
                   step={0.5}
                   value={[gainToFader(m.volume)]}
                   onValueChange={(e) => player.setMix(name, { volume: faderToGain(e.value[0]) })}
+                  onDoubleClick={() => player.setMix(name, { volume: 1 })}
+                  title="ดับเบิลคลิกเพื่อกลับเป็น 0 dB"
                   getAriaValueText={(d) => formatDb(faderToGain(d.value))}
                   aria-label={[`ระดับเสียง${label}`]}
                   {...dim}
@@ -472,9 +459,12 @@ export function SongStemsMixer({
               </HStack>
             )
           })}
-          <Box pt="1" mt="1" borderTopWidth="1px">
-            <MasterVolume compact value={player.masterVolume} onChange={player.setMasterVolume} />
-          </Box>
+          <HStack gap="1.5" pt="1" mt="1" borderTopWidth="1px">
+            <Box flex="1" minW="0">
+              <MasterVolume compact value={player.masterVolume} onChange={player.setMasterVolume} />
+            </Box>
+            {resetButton}
+          </HStack>
         </Stack>
       ) : (
         /* ── One fader card per stem ── */
@@ -529,6 +519,29 @@ export function SongStemsMixer({
                   >
                     {formatDb(m.volume)}
                   </Text>
+
+                  <HStack gap="2" justify="center">
+                    <PanKnob
+                      size="9"
+                      label={label}
+                      colorPalette={STEM_COLOR[name]}
+                      pan={m.pan}
+                      onChange={(pan) => player.setMix(name, { pan })}
+                    />
+                    <Text
+                      w="8"
+                      flexShrink={0}
+                      textAlign="left"
+                      fontFamily="mono"
+                      fontSize="2xs"
+                      fontWeight="semibold"
+                      fontVariantNumeric="tabular-nums"
+                      color={m.pan === 0 ? 'fg.muted' : 'fg.default'}
+                      aria-hidden
+                    >
+                      {formatPan(m.pan)}
+                    </Text>
+                  </HStack>
                 </Stack>
 
                 <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap="1">
@@ -553,9 +566,9 @@ export function SongStemsMixer({
 const HIDE_TOTAL = '@container (max-width: 18rem)'
 
 /**
- * Transport for the narrow inspector, in one row (it only wraps if the pane is squeezed
- * below what the controls need, so nothing ever overlaps):
- *   ⏮ ▶ 1:51 / 3:15 [loop][metronome][grid]  ·····  KEY [−] +0 [+]
+ * Transport for the narrow inspector, in one packed row; the metronome and key settings live
+ * in their split buttons' dropdowns. Wraps only if the pane is squeezed below the controls.
+ *   ⏮ ▶ 1:51 / 3:15 [loop][metronome ▾][grid][♯♭ ▾]
  */
 function CompactTransport({
   playing,
@@ -564,16 +577,12 @@ function CompactTransport({
   position,
   duration,
   loopOn,
-  pitch,
-  musicalKey,
-  metronomeOn,
-  metronomeTitle,
+  metronome,
+  keyControl,
   onRestart,
   onPlayPause,
   onToggleLoop,
-  onToggleMetronome,
-  onOpenGrid,
-  onPitch
+  onOpenGrid
 }: {
   playing: boolean
   loading: boolean
@@ -581,23 +590,20 @@ function CompactTransport({
   position: number
   duration: number
   loopOn: boolean
-  pitch: number
-  musicalKey: MusicalKey | null
-  metronomeOn: boolean
-  metronomeTitle: string
+  /** The metronome split button (with its settings popover) */
+  metronome: React.ReactNode
+  /** The key split button (with its stepper popover) */
+  keyControl: React.ReactNode
   onRestart: () => void
   onPlayPause: () => void
   onToggleLoop: () => void
-  onToggleMetronome: () => void
   /** Opens the beat-grid editor; no button without it */
   onOpenGrid?: () => void
-  onPitch: (semitones: number) => void
 }): React.JSX.Element {
-  const keyName = musicalKey ? ` (คีย์ ${transposeKey(musicalKey, pitch)})` : ''
   return (
-    <Flex align="center" wrap="wrap" columnGap="1" rowGap="2">
-      {/* Left: restart · play · time */}
-      <HStack gap="1" minW="0">
+    <Flex align="center" wrap="wrap" gap="1">
+      {/* restart · play · time · loop · metronome · grid · key */}
+      <HStack gap="1" flexShrink={0}>
         <IconButton
           size="2xs"
           variant="ghost"
@@ -633,81 +639,31 @@ function CompactTransport({
             / {duration ? formatClock(Math.round(duration)) : '–:––'}
           </Text>
         </Text>
-      </HStack>
-
-      {/* Next: A–B loop */}
-      <IconButton
-        size="2xs"
-        variant={loopOn ? 'subtle' : 'ghost'}
-        colorPalette={loopOn ? 'accent' : 'gray'}
-        aria-pressed={loopOn}
-        aria-label="เล่นวนช่วง A–B"
-        disabled={!ready}
-        title={ready ? 'เล่นวนช่วง A–B (ลากหมุด A / B บนคลื่นเสียง)' : 'กด ▶ เพื่อโหลดเสียงก่อน'}
-        onClick={onToggleLoop}
-      >
-        <Repeat />
-      </IconButton>
-      <IconButton
-        size="2xs"
-        variant={metronomeOn ? 'solid' : 'ghost'}
-        colorPalette={metronomeOn ? 'metro' : 'gray'}
-        aria-pressed={metronomeOn}
-        aria-label="เมโทรนอม"
-        title={metronomeTitle}
-        onClick={onToggleMetronome}
-      >
-        <Metronome />
-      </IconButton>
-      {onOpenGrid && (
         <IconButton
           size="2xs"
-          variant="ghost"
-          aria-label="Sync Grid: จัดตารางจังหวะ"
-          title="Sync Grid: จัดตารางจังหวะให้ตรงกับเพลง"
-          onClick={onOpenGrid}
+          variant={loopOn ? 'subtle' : 'ghost'}
+          colorPalette={loopOn ? 'accent' : 'gray'}
+          aria-pressed={loopOn}
+          aria-label="เล่นวนช่วง A–B"
+          disabled={!ready}
+          title={ready ? 'เล่นวนช่วง A–B (ลากหมุด A / B บนคลื่นเสียง)' : 'กด ▶ เพื่อโหลดเสียงก่อน'}
+          onClick={onToggleLoop}
         >
-          <Grid3x3 />
+          <Repeat />
         </IconButton>
-      )}
-
-      {/* Right: key */}
-      <HStack gap="0.5" ms="auto" title={`เปลี่ยนคีย์${keyName}`}>
-        <Text textStyle="caption" pe="1">
-          KEY
-        </Text>
-        <IconButton
-          size="2xs"
-          variant="outline"
-          aria-label="ลดคีย์ครึ่งเสียง"
-          disabled={pitch <= -PITCH_RANGE}
-          onClick={() => onPitch(pitch - 1)}
-        >
-          <Minus />
-        </IconButton>
-        <Button
-          size="2xs"
-          variant="ghost"
-          minW="8"
-          px="1"
-          fontFamily="mono"
-          fontWeight="bold"
-          color={pitch ? 'accent.fg' : 'fg.default'}
-          aria-label={`เปลี่ยนคีย์ ${formatSemitones(pitch)} ครึ่งเสียง${keyName} กดเพื่อกลับเป็น 0`}
-          title={`กดเพื่อกลับเป็น 0${keyName}`}
-          onClick={() => onPitch(0)}
-        >
-          {formatSemitones(pitch)}
-        </Button>
-        <IconButton
-          size="2xs"
-          variant="outline"
-          aria-label="เพิ่มคีย์ครึ่งเสียง"
-          disabled={pitch >= PITCH_RANGE}
-          onClick={() => onPitch(pitch + 1)}
-        >
-          <Plus />
-        </IconButton>
+        {metronome}
+        {onOpenGrid && (
+          <IconButton
+            size="2xs"
+            variant="ghost"
+            aria-label="Sync Grid: จัดตารางจังหวะ"
+            title="Sync Grid: จัดตารางจังหวะให้ตรงกับเพลง"
+            onClick={onOpenGrid}
+          >
+            <Grid3x3 />
+          </IconButton>
+        )}
+        {keyControl}
       </HStack>
     </Flex>
   )
@@ -918,6 +874,8 @@ function Fader({
         step={0.5}
         value={[gainToFader(gain)]}
         onValueChange={(e) => onChange(faderToGain(e.value[0]))}
+        onDoubleClick={() => onChange(1)}
+        title="ดับเบิลคลิกเพื่อกลับเป็น 0 dB"
         getAriaValueText={(d) => formatDb(faderToGain(d.value))}
         aria-label={[`ระดับเสียง${label}`]}
       >

@@ -70,7 +70,6 @@ import {
   ShellMain,
   ShellRail,
   ShellSidebar,
-  SidebarCollapse,
   useShell
 } from '@renderer/components/shell'
 import { useRun, useToast } from '@renderer/components/toast'
@@ -162,12 +161,9 @@ export function SetlistsPage({
         <PanelHeader
           title="เซ็ตลิสต์"
           actions={
-            <>
-              <PanelAction label="สร้างเซ็ตลิสต์" onClick={() => setCreating(true)}>
-                <Plus />
-              </PanelAction>
-              <SidebarCollapse />
-            </>
+            <PanelAction label="สร้างเซ็ตลิสต์" onClick={() => setCreating(true)}>
+              <Plus />
+            </PanelAction>
           }
         />
         <PanelBody inset={false} gap="0">

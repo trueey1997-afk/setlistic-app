@@ -15,6 +15,7 @@ import type {
   StemsState,
   StemsTools
 } from './types'
+import type { YouTubeInfo } from './youtube'
 
 /**
  * Everything the renderer can ask the main process to do.
@@ -42,6 +43,8 @@ export interface SetlisticApi {
     addNote(songId: number, input: InstrumentNoteInput): Promise<Song>
     updateNote(noteId: number, input: InstrumentNoteInput): Promise<Song>
     removeNote(noteId: number): Promise<Song>
+    /** Title, channel and length of a YouTube clip, for filling in the song form. Needs internet. */
+    lookupYouTube(url: string): Promise<YouTubeInfo>
   }
   setlists: {
     list(bandId: number): Promise<SetlistSummary[]>
@@ -99,7 +102,8 @@ export const API_METHODS = {
     remove: true,
     addNote: true,
     updateNote: true,
-    removeNote: true
+    removeNote: true,
+    lookupYouTube: true
   },
   setlists: {
     list: true,

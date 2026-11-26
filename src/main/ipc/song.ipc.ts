@@ -1,8 +1,15 @@
 import type { IpcHandlers } from '@shared/ipc'
-import { idSchema, noteInputSchema, songInputSchema, songQuerySchema } from '@shared/validators'
+import {
+  idSchema,
+  noteInputSchema,
+  songInputSchema,
+  songQuerySchema,
+  youtubeLinkSchema
+} from '@shared/validators'
 import type { BandRepository } from '../db/bandRepository'
 import type { SongRepository } from '../db/songRepository'
 import type { StemsService } from '../services/stemService'
+import { fetchYouTubeInfo } from '../services/youtubeService'
 
 export function createSongHandlers(
   songs: SongRepository,
@@ -30,6 +37,7 @@ export function createSongHandlers(
       const note = noteInputSchema.parse(input)
       return songs.updateNote(idSchema.parse(noteId), note, memberBand(note.memberId))
     },
-    removeNote: (noteId) => songs.removeNote(idSchema.parse(noteId))
+    removeNote: (noteId) => songs.removeNote(idSchema.parse(noteId)),
+    lookupYouTube: (url) => fetchYouTubeInfo(youtubeLinkSchema.parse(url))
   }
 }

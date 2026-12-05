@@ -42,7 +42,7 @@ export function SongFormDialog({
   onSaved: (song: Song) => void
 }): React.JSX.Element {
   return (
-    <Dialog open={open} onClose={onClose} title={song ? 'แก้ไขเพลง' : 'เพิ่มเพลง'}>
+    <Dialog  open={open} onClose={onClose} title={song ? 'แก้ไขเพลง' : 'เพิ่มเพลง'}>
       {/* Remount per song so the fields start from that song's values */}
       <SongForm
         key={song?.id ?? 'new'}
@@ -162,9 +162,6 @@ function SongForm({
 
       {/* ── 2. The song ── */}
       <Stack as="section" gap="3">
-        <Text as="h3" textStyle="label">
-          ข้อมูลเพลง
-        </Text>
         <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap="3">
           <Field label="ชื่อเพลง" required>
             <Input

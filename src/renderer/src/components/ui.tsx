@@ -357,7 +357,9 @@ export function Dialog({
             bg="bg.panel"
           >
             <ChakraDialog.Header h="panel.headerH" py="0" px="panel.px" alignItems="center">
-              <ChakraDialog.Title textStyle="title.section">{title}</ChakraDialog.Title>
+              <ChakraDialog.Title textStyle="title.section" mt="4" mb="2" flex="1" minW="0" truncate>
+                {title}
+              </ChakraDialog.Title>
             </ChakraDialog.Header>
             <ChakraDialog.Body px="panel.px" pt="2" pb="panel.px">
               {children}
